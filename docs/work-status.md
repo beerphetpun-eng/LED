@@ -1,6 +1,6 @@
 # Land Radar work checkpoint
 
-Updated2026-11-24. No active agent task.
+Updated 2026-12-03. No active agent task.
 
 ## Agent continuation loop
 
@@ -9,6 +9,9 @@ Updated2026-11-24. No active agent task.
 - The application continues its independent LED, LandsMaps and Facebook schedules. Before future source work, read live /api/sync, preserve active jobs and respect geoRetryAt. No new LandsMaps search was performed during this audit.
 
 ## Completed work
+
+- Quick Tunnel hostname recovery (2026-12-03): the app and tunnel had stopped, and the former temporary hostname no longer resolved. Restored the supervised app; the user started a new tunnel. Fixed the host adapter to opt into automatically generated single-label trycloudflare.com hosts only on actual loopback connections with Cloudflare proxy headers. Remote writes now compare Origin with the accepted request host, preserving authentication and rejecting other origins/hosts. Enabled allowQuickTunnels once in ignored remote settings, keeping passwordless access as requested; future tunnel hostname changes need no app restart or per-host edits.
+- The user approved safely stopping the active sync for deployment and starting it again afterward. Saved source rows were retained and the seven-scope source run is progressing again. Verified the real public health endpoint, original evidence, and idempotent note save return200, with stored user data exactly preserved; a foreign-origin write returns403. Actual public UI/navigation passed1440/390/320px with no page errors.113 tests, production build, formatting and CI46979959260 passed commit491c508, merged/pushed to main. Private verification is server/data/quick-tunnel-live-verification.json. No agent continuation loop was created for this short task.
 
 - Full Facebook case audit (2026-11-24): reviewed all641 properties and429 saved originals in26 complete albums. Matches increased165→410 (+245). OCR alone now matches391; literal visual readings recover19 additional properties.42 verified cell readings on18 originals are stored separately in private database state with exact image SHA256, reviewed time and normalized boxes. Every read validates the current original before applying a reviewed cell; raw OCR caches remain independent across migrations.
 - One remaining mismatch is explicitly visible: Facebook row43 prints ผบ.E586/66 while LED says ผบE.6586/2566, so the app does not link them. Two properties have no eligible post in the configured library and originate from bankruptcy offices1/6 with Bangkok sale locations; the review exposes those offices.228 other properties await future caption-date announcements. These categories reconcile all641 properties and are not silently classified as absent case numbers.
