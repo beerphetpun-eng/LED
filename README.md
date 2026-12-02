@@ -12,11 +12,17 @@ React + PostgreSQL workspace for tracking LED auction properties locally at **ht
 
 ### เปิดจากภายนอกผ่าน Cloudflare Tunnel
 
-ให้ Tunnel ชี้มาที่ `http://127.0.0.1:5080` โดยคง Host เดิมของ Tunnel ไว้ สร้างไฟล์ `server/data/remote-access.json` แล้วระบุ `hostname` เป็นโดเมนของ Tunnel โดยไม่ใส่ `https://` และ `password` เป็นรหัสสุ่มอย่างน้อย 24 ตัวอักษร ASCII ที่ไม่มีช่องว่าง จากนั้นเริ่ม Land Radar ใหม่ เปิดลิงก์ HTTPS แล้วใช้ชื่อผู้ใช้ `landradar` และรหัสจากไฟล์นี้ ไฟล์อยู่ในโฟลเดอร์ที่ Git ข้ามไว้
+ตั้งค่า `server/data/remote-access.json` ครั้งเดียวแล้วเริ่ม Land Radar ใหม่:
 
-Quick Tunnel ใช้ลิงก์ที่ Cloudflare สุ่มให้ขณะโปรเซส `cloudflared` ทำงาน หากเปิด Tunnel ใหม่และได้รับโดเมนใหม่ ให้แก้ `hostname` แล้วเริ่ม Land Radar ใหม่
+```json
+{ "allowQuickTunnels": true, "requirePassword": false }
+```
 
-ตั้ง `"requirePassword": false` ในไฟล์เดียวกันเพื่อเปิดโดยไม่กรอกรหัส จากนั้นเริ่ม Land Radar ใหม่ ทุกคนที่เข้าลิงก์สามารถดูบันทึก แก้ข้อมูล เปลี่ยนการตั้งค่า และสั่งซิงค์ได้เหมือนใช้งานบนเครื่อง
+จากนั้นรัน `cloudflared tunnel --url http://127.0.0.1:5080` และเปิดลิงก์ HTTPS ที่ได้ ระบบรองรับชื่อใหม่ใน `*.trycloudflare.com` อัตโนมัติ โดยไม่ต้องแก้ `hostname` หรือเริ่ม Land Radar ใหม่ทุกครั้งที่เปลี่ยน Tunnel ทุกคนที่เข้าลิงก์สามารถดูบันทึก แก้ข้อมูล เปลี่ยนการตั้งค่า และสั่งซิงค์ได้เหมือนใช้งานบนเครื่อง ลิงก์ของ Quick Tunnel ยังเป็นลิงก์ชั่วคราวและเปลี่ยนได้เมื่อเริ่ม Tunnel ใหม่
+
+ระบบรับโดเมน Quick Tunnel เฉพาะการเชื่อมต่อผ่าน loopback ที่มีส่วนหัวจาก Cloudflare และตรวจ Origin ของคำสั่งเขียนกับโดเมนปัจจุบันของแต่ละคำขอ โดเมนอื่นและคำสั่งเขียนข้ามเว็บไซต์ยังถูกปฏิเสธ
+
+หากใช้โดเมนคงที่ ให้ระบุ `hostname` โดยไม่ใส่ `https://` ได้ตามเดิม หากต้องการรหัสผ่าน ให้ตั้ง `requirePassword` เป็น `true` และ `password` เป็นรหัสสุ่มอย่างน้อย 24 ตัวอักษร ASCII ที่ไม่มีช่องว่าง ใช้ชื่อผู้ใช้ `landradar` การเปิด `allowQuickTunnels` จะยังคงบังคับรหัสผ่านนั้นกับทุกโดเมนใหม่ ไฟล์ตั้งค่านี้ไม่รวมใน Git
 
 ## สองชุดตัวกรอง
 

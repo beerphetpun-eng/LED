@@ -40,6 +40,8 @@
 
 ## Catalog and continuous sync (2026-11-12)
 
+- Quick Tunnel access (2026-12-03): the user wants `cloudflared tunnel --url http://127.0.0.1:5080` to work with newly generated hostnames without per-host configuration or app restarts. Enable `allowQuickTunnels` once in ignored remote settings, with `requirePassword: false` on this machine. Accept only single-label `*.trycloudflare.com` hosts forwarded over loopback with Cloudflare proxy headers. Writes must match the current request's HTTPS origin and retain `X-Land-Radar: 1`; never allow arbitrary origins or unrelated hosts. Preserve configured authentication when explicitly enabled. The user authorized safely stopping the current sync for this deployment and starting it again afterward, reusing saved source data.
+
 - The user also authorizes read-only public access to `https://web.facebook.com/ledcm2` and saving relevant auction post images locally. Do not ask again for routine access. Do not post, react, or alter accounts.
 - Sync scopes contain only provinces and districts with multiple selection. Default to Chiang Mai / Mueang Chiang Mai. Display filters are independent database queries, never source search conditions.
 - Upsert by stable source identity; never overwrite user bookmarks, 0–5 stars, comments, manual auction status, or deletion protection with source data.

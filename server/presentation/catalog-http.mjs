@@ -25,7 +25,7 @@ export function createCatalogHttp({
     res.set("Cache-Control", "private, no-store");
     const origin = req.get("Origin");
     const validOrigin = res.locals.remoteAccess
-      ? origin === remote.origin
+      ? origin === res.locals.remoteOrigin
       : !origin ||
         [
           "http://127.0.0.1:5080",

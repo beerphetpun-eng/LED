@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { get, request } from "node:http";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { tmpdir } from "node:os";
 import { createCatalogHttp } from "../server/presentation/catalog-http.mjs";
 
 function send(url, headers, method = "GET", body) {
@@ -24,6 +27,206 @@ function send(url, headers, method = "GET", body) {
       .end(body);
   });
 }
+
+test("new Quick Tunnel hostnames serve the full app and same-origin edits without reconfiguration", async (t) => {
+  const directory = await mkdtemp(
+    path.join(tmpdir(), "land-radar-quick-tunnel-"),
+  );
+  t.after(async () => {
+    assert(
+      path.resolve(directory).startsWith(path.resolve(tmpdir()) + path.sep),
+    );
+    await rm(directory, { recursive: true, force: true });
+  });
+  await mkdir(path.join(directory, "wwwroot"));
+  await writeFile(
+    path.join(directory, "wwwroot", "index.html"),
+    "<main>Land Radar</main>",
+  );
+  await writeFile(path.join(directory, "evidence.txt"), "controlled evidence");
+  const id = "a".repeat(32),
+    property = { id, user: { comment: "saved note", stars: 3 } };
+  let starts = 0;
+  const app = createCatalogHttp({
+    repository: {
+      getProperty: async () => property,
+      updateUser: async (propertyId, patch) => {
+        assert.equal(propertyId, id);
+        Object.assign(property.user, patch);
+        return property;
+      },
+    },
+    facebook: { forProperty: async () => ({ posts: [] }) },
+    sync: {
+      start: async () => ({ started: ++starts }),
+      settings: async (settings) => settings,
+      retention: async (retention) => ({ retention }),
+    },
+    root: directory,
+    evidencePath: directory,
+    remoteAccess: { requirePassword: false, allowQuickTunnels: true },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const [index, host] of [
+    "first-session.trycloudflare.com",
+    "new-session.trycloudflare.com",
+  ].entries()) {
+    const proxy = {
+      Host: host,
+      "CF-Ray": "0123456789abcdef-BKK",
+      "CF-Connecting-IP": "203.0.113.4",
+    };
+    assert.equal((await send(base + "/", proxy)).status, 200);
+    assert.equal(
+      await (await send(base + "/evidence/evidence.txt", proxy)).text(),
+      "controlled evidence",
+    );
+    const detail = await send(base + "/api/properties/" + id, proxy);
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).user.comment, "saved note");
+    const headers = {
+      ...proxy,
+      Origin: "https://" + host,
+      "X-Land-Radar": "1",
+    };
+    const body = JSON.stringify({ stars: index + 4 });
+    const saved = await send(
+      base + "/api/properties/" + id + "/user",
+      {
+        ...headers,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+      "PATCH",
+      body,
+    );
+    assert.equal(saved.status, 200);
+    assert.equal((await saved.json()).user.stars, index + 4);
+    assert.deepEqual(
+      await (await send(base + "/api/sync/start", headers, "POST")).json(),
+      { started: index + 1 },
+    );
+    for (const route of ["settings", "retention"]) {
+      const payload = JSON.stringify({ retention: { protected: true } });
+      assert.equal(
+        (
+          await send(
+            base + "/api/sync/" + route,
+            {
+              ...headers,
+              "Content-Type": "application/json",
+              "Content-Length": Buffer.byteLength(payload),
+            },
+            "PUT",
+            payload,
+          )
+        ).status,
+        200,
+      );
+    }
+    for (const extra of [
+      { Origin: "https://other-session.trycloudflare.com" },
+      { Origin: "http://" + host },
+      { Origin: "null" },
+      { Origin: "" },
+      { "X-Land-Radar": "" },
+    ])
+      assert.equal(
+        (await send(base + "/api/sync/start", { ...headers, ...extra }, "POST"))
+          .status,
+        403,
+      );
+  }
+  assert.equal(starts, 2, "rejected origins never reach sync");
+});
+
+test("Quick Tunnel access is opt-in and rejects unrelated domains or missing proxy headers", async (t) => {
+  const app = createCatalogHttp({
+    repository: { health: async () => {} },
+    root: process.cwd(),
+    evidencePath: process.cwd(),
+    remoteAccess: {
+      hostname: "fixed.example.test",
+      requirePassword: false,
+      allowQuickTunnels: true,
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${server.address().port}/api/health`;
+  const headers = {
+    Host: "current-session.trycloudflare.com",
+    "CF-Ray": "0123456789abcdef-BKK",
+    "CF-Connecting-IP": "203.0.113.4",
+  };
+  assert.equal((await send(url, headers)).status, 200);
+  assert.equal(
+    (
+      await send(url, {
+        ...headers,
+        Host: "current-session.trycloudflare.com:443",
+      })
+    ).status,
+    200,
+  );
+  for (const Host of [
+    "evil.example.test",
+    "session.trycloudflare.com.evil.test",
+    "nested.session.trycloudflare.com",
+    "trycloudflare.com",
+    "-session.trycloudflare.com",
+    "session.trycloudflare.com:5080",
+  ])
+    assert.equal((await send(url, { ...headers, Host })).status, 403);
+  for (const changed of [
+    { "CF-Ray": "" },
+    { "CF-Connecting-IP": "" },
+    { "CF-Connecting-IP": "invalid" },
+    { Host: "localhost" },
+    { Host: "evil.example.test", "X-Forwarded-Host": headers.Host },
+  ])
+    assert.equal((await send(url, { ...headers, ...changed })).status, 403);
+  assert.equal((await send(url, { Host: headers.Host })).status, 403);
+  assert.equal((await send(url, { Host: "fixed.example.test" })).status, 200);
+});
+
+test("Quick Tunnel hostname changes preserve configured password authentication", async (t) => {
+  const password = "example-remote-password-for-test";
+  const app = createCatalogHttp({
+    repository: { health: async () => {} },
+    root: process.cwd(),
+    evidencePath: process.cwd(),
+    remoteAccess: { allowQuickTunnels: true, password },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${server.address().port}/api/health`;
+  const headers = {
+    Host: "another-session.trycloudflare.com",
+    "CF-Ray": "0123456789abcdef-BKK",
+    "CF-Connecting-IP": "2001:db8::1",
+  };
+  assert.equal((await send(url, headers)).status, 401);
+  assert.equal(
+    (await send(url, { ...headers, Authorization: "Basic bad" })).status,
+    401,
+  );
+  assert.equal(
+    (
+      await send(url, {
+        ...headers,
+        Authorization:
+          "Basic " + Buffer.from("landradar:" + password).toString("base64"),
+      })
+    ).status,
+    200,
+  );
+});
 
 test("the full case review is read-only and uses the dedicated review use case", async (t) => {
   let calls = 0;
@@ -205,6 +408,12 @@ test("the configured remote host requires credentials for the app, data and evid
   }
   for (const headers of [
     { Host: "other.example.test", Authorization: authorization },
+    {
+      Host: "unconfigured.trycloudflare.com",
+      Authorization: authorization,
+      "CF-Ray": "0123456789abcdef-BKK",
+      "CF-Connecting-IP": "203.0.113.4",
+    },
     { "CF-Ray": "test", Host: "localhost" },
   ]) {
     assert.equal((await send(base + "/api/health", headers)).status, 403);
