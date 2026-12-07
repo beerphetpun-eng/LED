@@ -19,6 +19,7 @@ try {
   await db.upsertProperty(property, "first");
   await db.updateUser(id, {
     bookmarked: true,
+    hidden: true,
     stars: 4,
     comment: "verification",
     auctionStatus: "ended",
@@ -30,6 +31,7 @@ try {
   ]);
   assert.deepEqual((await db.getProperty(id)).user, {
     bookmarked: true,
+    hidden: true,
     stars: 2,
     comment: "comment saved separately",
     auctionStatus: "ended",
@@ -45,6 +47,18 @@ try {
   assert.equal(result.user.stars, 4);
   assert.equal(result.user.comment, "verification");
   assert.equal(result.user.auctionStatus, "ended");
+  assert.equal(result.user.hidden, true);
+  assert.equal(
+    (await db.queryProperties({})).items.some((p) => p.id === id),
+    false,
+  );
+  assert.equal(
+    (await db.queryProperties({ showHidden: "true" })).items.some(
+      (p) => p.id === id,
+    ),
+    true,
+  );
+  await db.updateUser(id, { hidden: false });
   assert.equal(
     (
       await db.pool.query(

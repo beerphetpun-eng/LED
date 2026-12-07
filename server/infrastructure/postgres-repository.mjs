@@ -6,6 +6,12 @@ import {
 } from "../domain/asset-components.mjs";
 import { pricingVersion, withPricing } from "../domain/pricing.mjs";
 import {
+  pruneFacebookLibrary,
+  pruneLegacyFacebook,
+  legacyFacebookImages,
+} from "../domain/facebook-library.mjs";
+import { auctionISO } from "../domain/catalog.mjs";
+import {
   defaultSettings,
   emptyUser,
   shouldExpire,
@@ -109,6 +115,101 @@ export async function setState(key, data) {
     "INSERT INTO land_radar.state(key,data) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data",
     [key, JSON.stringify(data)],
   );
+}
+
+export async function pruneUnusedFacebook() {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("LOCK TABLE land_radar.properties IN SHARE MODE");
+    const rows = (
+      await client.query("SELECT id,source FROM land_radar.properties")
+    ).rows;
+    const stored = (
+      await client.query(
+        "SELECT data FROM land_radar.state WHERE key='facebook_public_posts' FOR UPDATE",
+      )
+    ).rows[0]?.data;
+    if (!stored) {
+      await client.query("COMMIT");
+      return { removedAlbums: 0, queuedFiles: 0 };
+    }
+    const properties = rows.map((row) => row.source);
+    const pruned = pruneFacebookLibrary(stored, properties);
+    const dates = new Set(
+      properties.flatMap((property) =>
+        (property.auctionDates || []).map(auctionISO).filter(Boolean),
+      ),
+    );
+    const candidates = new Set(pruned.unusedImages);
+    const retainedReferences = new Set();
+    const rememberReferences = (value) => {
+      for (const match of JSON.stringify(value).matchAll(
+        /\/evidence\/fb-[a-z0-9-]+\.(?:jpg|png|webp)/g,
+      ))
+        retainedReferences.add(match[0]);
+    };
+    rememberReferences(pruned.index);
+    for (const row of rows) {
+      const next = pruneLegacyFacebook(row.source, dates);
+      rememberReferences(next.property);
+      if (next.changed) {
+        const retained = new Set(legacyFacebookImages(next.property));
+        for (const url of legacyFacebookImages(row.source))
+          if (!retained.has(url)) candidates.add(url);
+        await client.query(
+          "UPDATE land_radar.properties SET source=$2 WHERE id=$1",
+          [row.id, JSON.stringify(next.property)],
+        );
+      }
+    }
+    await client.query(
+      "UPDATE land_radar.state SET data=$1 WHERE key='facebook_public_posts'",
+      [JSON.stringify(pruned.index)],
+    );
+    const unreferenced = [];
+    for (const url of candidates) {
+      if (!/^\/evidence\/fb-[a-z0-9-]+\.(jpg|png|webp)$/.test(url)) continue;
+      if (!retainedReferences.has(url)) unreferenced.push(url);
+    }
+    await queueFiles(client, unreferenced);
+    if (unreferenced.length) {
+      await client.query(
+        "DELETE FROM land_radar.state WHERE (key LIKE 'facebook_cases_v%:%' OR key LIKE 'facebook_rows_v1:%') AND substring(key FROM position(':' IN key)+1)=ANY($1::text[])",
+        [unreferenced],
+      );
+      const audit = (
+        await client.query(
+          "SELECT data FROM land_radar.state WHERE key='facebook_verified_case_readings' FOR UPDATE",
+        )
+      ).rows[0]?.data;
+      if (audit) {
+        const removed = new Set(unreferenced);
+        audit.images = Object.fromEntries(
+          Object.entries(audit.images || {}).filter(
+            ([url]) => !removed.has(url),
+          ),
+        );
+        audit.findings = (audit.findings || []).filter(
+          (finding) => !removed.has(finding.imageUrl),
+        );
+        await client.query(
+          "UPDATE land_radar.state SET data=$1 WHERE key='facebook_verified_case_readings'",
+          [JSON.stringify(audit)],
+        );
+      }
+    }
+    await client.query("COMMIT");
+    return {
+      removedAlbums: pruned.removedAlbums,
+      queuedFiles: unreferenced.length,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function getSettings() {
   const defaults = defaultSettings();
@@ -289,6 +390,13 @@ export async function allProperties() {
   return (
     await pool.query(propertySelect + " ORDER BY s.last_seen DESC,p.id")
   ).rows.map(hydrate);
+}
+export async function facebookMatchingProperties() {
+  return (
+    await pool.query(
+      `SELECT id,source->>'caseNumber' AS "caseNumber",source->>'assetSequence' AS "assetSequence",source->>'plaintiff' AS plaintiff,source->'auctionDates' AS "auctionDates" FROM land_radar.properties`,
+    )
+  ).rows;
 }
 export async function queryProperties(filters) {
   const all = await allProperties(),

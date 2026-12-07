@@ -5,6 +5,8 @@ import {
   findFacebookCaseBoxes,
 } from "../domain/facebook-case.mjs";
 import { recognizeFacebookCases } from "./facebook-image-filter.mjs";
+import { facebookPropertyMatch } from "../domain/facebook-property-match.mjs";
+import { facebookAlbumComplete } from "../domain/facebook-library.mjs";
 
 const imageUrl = /^\/evidence\/fb-[a-z0-9-]+\.(jpg|png|webp)$/;
 const retryDelay = 15 * 60_000;
@@ -115,7 +117,7 @@ export function createFacebookCaseIndex({
     return entry;
   }
 
-  async function forAlbums(albums, caseNumber) {
+  async function forAlbums(albums, caseNumber, property) {
     if (!albums.length) return { posts: [] };
     const urls = [
       ...new Set(
@@ -123,10 +125,7 @@ export function createFacebookCaseIndex({
       ),
     ];
     const incomplete = albums.filter(
-      (album) =>
-        !Number.isSafeInteger(album.expectedPhotos) ||
-        album.expectedPhotos <= 0 ||
-        album.images.length < album.expectedPhotos,
+      (album) => !facebookAlbumComplete(album),
     ).length;
     const counts = {
       total: urls.length,
@@ -135,6 +134,7 @@ export function createFacebookCaseIndex({
       unreadable: 0,
       uncertainRows: 0,
       verified: 0,
+      corroborated: 0,
       incomplete,
     };
     if (!facebookCaseNumber(caseNumber))
@@ -144,6 +144,7 @@ export function createFacebookCaseIndex({
     await Promise.all(supported.map(queueImage));
     start();
     const matches = new Map();
+    const proofs = new Map();
     let pending = false;
     for (const url of supported) {
       const entry = entries.get(url);
@@ -152,8 +153,13 @@ export function createFacebookCaseIndex({
       const index = await verify(url, entry.index);
       counts.checked++;
       counts.uncertainRows += index.rowReview?.unresolved || 0;
-      const boxes = findFacebookCaseBoxes(index, caseNumber);
+      const proof = property ? facebookPropertyMatch(index, property) : null;
+      const boxes = proof?.boxes || findFacebookCaseBoxes(index, caseNumber);
       if (boxes.length) matches.set(url, boxes);
+      if (proof?.method === "sequence_plaintiff") {
+        proofs.set(url, proof);
+        counts.corroborated++;
+      }
       if (
         boxes.length &&
         index.verifiedReadings?.some(
@@ -172,7 +178,13 @@ export function createFacebookCaseIndex({
     const posts = albums.flatMap((album) => {
       const images = album.images
         .filter((image) => matches.has(image.url))
-        .map((image) => ({ ...image, caseBoxes: matches.get(image.url) }));
+        .map((image) => ({
+          ...image,
+          caseBoxes: matches.get(image.url),
+          ...(proofs.has(image.url)
+            ? { matchProof: proofs.get(image.url) }
+            : {}),
+        }));
       return images.length ? [{ ...album, images }] : [];
     });
     const status = pending
@@ -208,5 +220,22 @@ export function createFacebookCaseIndex({
     };
   }
 
-  return { forAlbums, rebuild, stop };
+  async function snapshot(albums) {
+    const urls = [
+      ...new Set(
+        albums.flatMap((album) => album.images.map((image) => image.url)),
+      ),
+    ].filter((url) => imageUrl.test(url));
+    await Promise.all(urls.map(queueImage));
+    start();
+    return new Map(
+      await Promise.all(
+        urls
+          .filter((url) => entries.get(url).index)
+          .map(async (url) => [url, await verify(url, entries.get(url).index)]),
+      ),
+    );
+  }
+
+  return { forAlbums, rebuild, snapshot, stop };
 }

@@ -19,6 +19,11 @@ const columns: Column[] = [
   { label: "อำเภอ", value: (p) => p.district },
   { label: "ตำบล", value: (p) => p.subdistrict },
   { label: "เลขคดี", value: (p) => p.caseNumber },
+  {
+    label: "การแสดงผล",
+    value: (p) => Number(Boolean(p.user.hidden)),
+    display: (p) => (p.user.hidden ? "ซ่อนไว้" : "แสดง"),
+  },
   { label: "โฉนด", value: (p) => p.deed || null, truncate: true },
   {
     label: "เนื้อที่",

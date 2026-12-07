@@ -496,8 +496,40 @@ a {
   margin-inline-start: 16px;
   font-size: 12px;
 }
-.facebook-available {
-  color: #285b42;
+.facebook-date-group > summary > .facebook-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 12px;
+  padding: 4px 8px;
+  margin-block: 4px;
+}
+.facebook-stage.complete {
+  color: #23533b;
+  background: #e4f4e7;
+}
+.facebook-stage.pending {
+  color: #725412;
+  background: #fff3d1;
+}
+.facebook-day-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.facebook-unmatched > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid #e1e5da;
+}
+.facebook-match-proof {
+  display: block;
+  padding: 8px;
+  text-align: left;
+  font-size: 12px;
 }
 .facebook-date-content {
   padding: 8px 12px 20px;
@@ -1121,6 +1153,12 @@ footer {
 }
 .bookmark {
   align-self: start;
+}
+.property-visibility-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 .bookmark.active {
   color: #476b37;

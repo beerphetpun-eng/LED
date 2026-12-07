@@ -1,5 +1,7 @@
 import { auctionISO, bangkokDay, selectFacebookPosts } from "./catalog.mjs";
 import { facebookCaseNumber } from "./facebook-case.mjs";
+import { facebookPropertyMatch } from "./facebook-property-match.mjs";
+import { facebookAlbumComplete } from "./facebook-library.mjs";
 
 export function reviewFacebookCases(
   properties,
@@ -39,16 +41,22 @@ export function reviewFacebookCases(
     ];
     const recognized =
       caseImages.get(facebookCaseNumber(property.caseNumber)) || new Set();
-    const matches = images.filter((url) => recognized.has(url));
+    const corroborated = images.flatMap((url) => {
+      if (recognized.has(url)) return [];
+      const proof = facebookPropertyMatch(indexes.get(url), property);
+      return proof ? [{ imageUrl: url, ...proof }] : [];
+    });
+    const matches = images.filter(
+      (url) =>
+        recognized.has(url) ||
+        corroborated.some((match) => match.imageUrl === url),
+    );
     const pending = images.filter((url) => !indexes.has(url)).length;
     const failedPhotos = images.filter(
       (url) => indexes.get(url)?.status === "unreadable",
     ).length;
     const incompleteAlbums = posts.filter(
-      (post) =>
-        !Number.isSafeInteger(post.expectedPhotos) ||
-        post.expectedPhotos <= 0 ||
-        post.images.length < post.expectedPhotos,
+      (post) => !facebookAlbumComplete(post),
     ).length;
     const unreadableRows = images.reduce(
       (count, url) => count + (indexes.get(url)?.rowReview?.unresolved || 0),
@@ -86,8 +94,10 @@ export function reviewFacebookCases(
         (finding) =>
           finding.propertyId === property.id &&
           finding.caseNumber === property.caseNumber &&
-          images.includes(finding.imageUrl),
+          images.includes(finding.imageUrl) &&
+          !corroborated.some((match) => match.imageUrl === finding.imageUrl),
       ),
+      corroboratedMatches: corroborated,
       sourceNotice:
         sourceOffice &&
         !sourceOffice.includes("เชียงใหม่") &&

@@ -7,7 +7,10 @@ import {
   selectFacebookPosts,
   facebookPostDetails,
 } from "../domain/catalog.mjs";
-import { facebookLibraryGroups } from "../domain/facebook-library.mjs";
+import {
+  facebookLibraryGroups,
+  facebookAlbumComplete,
+} from "../domain/facebook-library.mjs";
 import {
   downloadFacebookAlbum,
   existingFacebookImages,
@@ -345,11 +348,7 @@ function albumIdentity(post) {
 }
 
 function completeAlbum(album) {
-  return (
-    Number.isSafeInteger(album.expectedPhotos) &&
-    album.expectedPhotos > 0 &&
-    album.images.length >= album.expectedPhotos
-  );
+  return facebookAlbumComplete(album);
 }
 
 export function createFacebookSource(
@@ -522,10 +521,10 @@ export function createFacebookSource(
       const attempted = new Set();
       for (const [url, preview] of candidates) {
         if (stopping) break;
-        if (
-          requestedDate &&
-          facebookPostDetails(preview)?.date !== requestedDate
-        )
+        const previewDate = facebookPostDetails(preview)?.date;
+        if (previewDate && !selectFacebookPosts([preview], dates, today).length)
+          continue;
+        if (requestedDate && previewDate && previewDate !== requestedDate)
           continue;
         progress = {
           message: "กำลังเก็บรูปจากโพสต์",
@@ -538,11 +537,18 @@ export function createFacebookSource(
           known?.images || [],
           evidencePath,
         );
-        if (known && completeAlbum({ ...known, images: priorImages })) continue;
+        if (
+          known &&
+          completeAlbum({ ...known, images: priorImages }) &&
+          (!preview.photoCountVerified ||
+            preview.expectedPhotos === known.expectedPhotos)
+        )
+          continue;
         let post = preview;
         if (
           !post.photoUrls?.length ||
           !post.publishedOn ||
+          !post.photoCountVerified ||
           truncatedCaption.test(post.text)
         ) {
           try {
@@ -563,6 +569,11 @@ export function createFacebookSource(
           !post.publishedOn ||
           truncatedCaption.test(post.text) ||
           !isFacebookAuctionCaption(post.text)
+        )
+          continue;
+        if (
+          !selectFacebookPosts([post], dates, today).length ||
+          (requestedDate && facebookPostDetails(post)?.date !== requestedDate)
         )
           continue;
         key = albumIdentity(post);
@@ -588,14 +599,25 @@ export function createFacebookSource(
           ? post.expectedPhotos
           : Math.max(post.expectedPhotos || 0, known?.expectedPhotos || 0) ||
             null;
-        if (completeAlbum({ expectedPhotos, images: priorImages })) {
+        const photoCountVerified = Boolean(
+          post.photoCountVerified ||
+            (known?.photoCountVerified &&
+              expectedPhotos === known.expectedPhotos),
+        );
+        if (
+          completeAlbum({
+            expectedPhotos,
+            photoCountVerified,
+            images: priorImages,
+          })
+        ) {
           albums.set(key, {
             albumKey: key,
             url: known?.url || url,
             text: post.text,
             publishedOn: post.publishedOn,
             expectedPhotos,
-            photoCountVerified: Boolean(post.photoCountVerified),
+            photoCountVerified,
             downloadedPhotos: priorImages.length,
             images: priorImages,
           });
@@ -618,7 +640,7 @@ export function createFacebookSource(
           text: post.text,
           publishedOn: post.publishedOn,
           expectedPhotos,
-          photoCountVerified: Boolean(post.photoCountVerified),
+          photoCountVerified,
           downloadedPhotos: images.length,
           images,
         };
@@ -684,6 +706,21 @@ export function createFacebookSource(
     };
   }
 
+  async function validateLibrary() {
+    const index = await postIndex.read();
+    let changed = false;
+    const albums = [];
+    for (const album of index.albums || []) {
+      const images = await existingFacebookImages(
+        album.images || [],
+        evidencePath,
+      );
+      changed ||= images.length !== (album.images || []).length;
+      albums.push({ ...album, images });
+    }
+    if (changed) await postIndex.write({ ...index, albums });
+  }
+
   async function refresh(force = true, date = null) {
     if (!task && !stopping)
       task = syncLibrary(force, date).finally(() => {
@@ -731,7 +768,7 @@ export function createFacebookSource(
     return {
       checkedAt: index.checkedAt,
       ...(caseIndex
-        ? await caseIndex.forAlbums(posts, property.caseNumber)
+        ? await caseIndex.forAlbums(posts, property.caseNumber, property)
         : { posts }),
     };
   }
@@ -756,6 +793,7 @@ export function createFacebookSource(
 
   return {
     status,
+    validateLibrary,
     refresh,
     start,
     library,

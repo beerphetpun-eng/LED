@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
+import {
+  ExternalLink,
+  LoaderCircle,
+  RefreshCw,
+  CheckCircle2,
+  CircleDashed,
+  Link2,
+} from "lucide-react";
 import { api, time } from "./catalog-api";
 import { FacebookCaseReview } from "./FacebookCaseReview";
 import type {
@@ -27,7 +34,7 @@ export function FacebookLibrary({
   onProperty: (id: string) => Promise<void>;
 }) {
   const [data, setData] = useState<FacebookLibraryData | null>(null);
-  const [filter, setFilter] = useState("saved");
+  const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   useEffect(() => {
@@ -55,13 +62,15 @@ export function FacebookLibrary({
       clearInterval(timer);
     };
   }, []);
-  const running = starting || status.running || Boolean(data?.running);
-  const refresh = async (date?: string) => {
+  const current = data || status;
+  const running = starting || current.running;
+  const refresh = async (date?: string, mapping = false) => {
     if (running) return;
     setStarting(true);
     setError("");
     try {
-      await onRefresh(date);
+      if (mapping) await api("/facebook/library/map", "POST", { date });
+      else await onRefresh(date);
       setData(await api<FacebookLibraryData>("/facebook/library"));
     } catch (e) {
       setError((e as Error).message);
@@ -72,12 +81,12 @@ export function FacebookLibrary({
   const groups =
     data?.groups.filter((group) =>
       filter === "missing"
-        ? group.properties > 0 &&
-          !group.available &&
-          !group.awaitingAnnouncement
-        : filter === "saved"
-          ? group.posts.length > 0
-          : true,
+        ? !group.photoComplete || !group.mapping.complete
+        : filter === "unmapped"
+          ? !group.mapping.complete
+          : filter === "saved"
+            ? group.posts.length > 0
+            : true,
     ) || [];
   return (
     <section
@@ -87,7 +96,10 @@ export function FacebookLibrary({
       <div className="section-head">
         <div>
           <h2 id="facebook-library-title">คลัง Facebook ตามวันประมูล</h2>
-          <p>ใช้วันที่ในข้อความโพสต์ รูปในคลังใช้ร่วมกับทุกทรัพย์</p>
+          <p>
+            แสดงวันประมูลทั้งหมดของทรัพย์ในคลัง · แยกรูปครบและจับคู่ครบ ·
+            เติมส่วนที่ขาดอัตโนมัติทุกวัน
+          </p>
         </div>
         <button
           className="primary"
@@ -100,18 +112,29 @@ export function FacebookLibrary({
           ) : (
             <RefreshCw size={16} />
           )}
-          {running ? "กำลังดึงข้อมูล Facebook…" : "ดึงข้อมูล Facebook"}
+          {running ? "กำลังทำงาน…" : "ซิงค์รูปและจับคู่ทั้งหมด"}
         </button>
       </div>
       <p className="small">
-        {status.photos} รูป · ครบ {status.complete} อัลบั้ม · ยังไม่ครบ{" "}
-        {status.partial} อัลบั้ม
-        {" · "}ตรวจล่าสุด {time(status.checkedAt)}
+        {data?.groups.length ?? "—"} วันประมูล · รูปครบ{" "}
+        {data?.groups.filter((group) => group.photoComplete).length ?? 0} วัน ·
+        จับคู่ครบ{" "}
+        {data?.groups.filter((group) => group.mapping.complete).length ?? 0} วัน
+        · {current.photos} รูป
       </p>
-      {status.progress && (
+      <p className="small muted">
+        รูปครบ = เก็บครบตามจำนวนที่ Facebook ยืนยันของโพสต์ที่พบและใช้ได้ ·
+        จับคู่ครบ = ทุกทรัพย์ของวันนั้นมีรูปที่จับคู่ได้ · หากยังไม่พบโพสต์
+        จะคงสถานะรอดึงข้อมูล
+      </p>
+      <p className="small muted">
+        อัตโนมัติล่าสุด {time(current.lastDailyAt || undefined)} · รอบถัดไป{" "}
+        {time(current.nextDailyAt || undefined)}
+      </p>
+      {current.progress && (
         <p role="status">
-          {status.progress.message}{" "}
-          {status.progress.targetDate && day(status.progress.targetDate)}
+          {current.progress.message}{" "}
+          {current.progress.targetDate && day(current.progress.targetDate)}
         </p>
       )}
       {error && (
@@ -119,7 +142,12 @@ export function FacebookLibrary({
           {error}
         </p>
       )}
-      {status.warnings.map((warning) => (
+      {current.lastError && (
+        <p className="inline-error" role="alert">
+          {current.lastError}
+        </p>
+      )}
+      {current.warnings.map((warning) => (
         <p className="small inline-error" key={warning}>
           {warning}
         </p>
@@ -131,6 +159,7 @@ export function FacebookLibrary({
           <option value="all">ทั้งหมด</option>
           <option value="saved">มีโพสต์ในคลัง</option>
           <option value="missing">วันประมูลที่ยังขาดข้อมูล</option>
+          <option value="unmapped">ยังจับคู่ทรัพย์ไม่ครบ</option>
         </select>
       </label>
       {!data && <p role="status">กำลังโหลดคลัง Facebook…</p>}
@@ -144,30 +173,100 @@ export function FacebookLibrary({
             <span>
               {group.posts.length} โพสต์ · {group.properties} ทรัพย์
             </span>
-            <span className={group.available ? "facebook-available" : "muted"}>
-              {group.available
-                ? "มีข้อมูลใช้กับทรัพย์"
-                : group.awaitingAnnouncement
-                  ? "รอประกาศก่อนประมูล"
-                  : "ยังไม่มีข้อมูลใช้กับทรัพย์"}
+            <span
+              className={`facebook-stage ${group.photoComplete ? "complete" : "pending"}`}
+            >
+              {group.photoComplete ? (
+                <CheckCircle2 size={16} />
+              ) : (
+                <CircleDashed size={16} />
+              )}
+              {group.photoComplete ? "รูปครบ" : "รูปยังไม่ครบ"} ·{" "}
+              {group.downloadedPhotos}/{group.expectedPhotos || "?"} รูป
+            </span>
+            <span
+              className={`facebook-stage ${group.mapping.complete ? "complete" : "pending"}`}
+            >
+              {group.mapping.complete ? (
+                <CheckCircle2 size={16} />
+              ) : (
+                <CircleDashed size={16} />
+              )}
+              {group.mapping.complete ? "จับคู่ครบ" : "ยังจับคู่ไม่ครบ"} ·{" "}
+              {group.mapping.matched}/{group.mapping.total} ทรัพย์
             </span>
           </summary>
           <div className="facebook-date-content">
             {group.checkedAt && (
               <p className="small muted">ค้นล่าสุด {time(group.checkedAt)}</p>
             )}
-            {group.date && group.properties > 0 && (
+            <div className="facebook-day-actions">
+              {group.date && group.properties > 0 && (
+                <button
+                  disabled={running}
+                  onClick={() => void refresh(group.date!)}
+                >
+                  {running &&
+                  current.activePhase === "photos" &&
+                  (!current.activeDate || current.activeDate === group.date) ? (
+                    <LoaderCircle size={15} className="action-spinner" />
+                  ) : (
+                    <RefreshCw size={15} />
+                  )}
+                  {group.photoComplete
+                    ? "ตรวจรูปวันที่นี้อีกครั้ง"
+                    : "ซิงค์รูปเฉพาะวันนี้"}
+                </button>
+              )}
               <button
-                disabled={running}
-                onClick={() => void refresh(group.date!)}
+                disabled={running || !group.date || !group.downloadedPhotos}
+                onClick={() => void refresh(group.date!, true)}
               >
-                {running ? (
+                {running &&
+                current.activePhase === "mapping" &&
+                current.activeDate === group.date ? (
                   <LoaderCircle size={15} className="action-spinner" />
                 ) : (
-                  <RefreshCw size={15} />
+                  <Link2 size={15} />
                 )}
-                ค้นหาและดึงรูปวันที่นี้
+                จับคู่กับทรัพย์ของวันนี้
               </button>
+            </div>
+            {group.awaitingAnnouncement && !group.available && (
+              <p className="small muted">
+                วันประมูลในอนาคต · รอประกาศที่ระบุวันนี้ในข้อความ
+              </p>
+            )}
+            <p className="small muted">
+              รูปครบ {group.completedAlbums}/{group.eligibleAlbums}{" "}
+              โพสต์ที่ใช้กับทรัพย์ · จับคู่ล่าสุด{" "}
+              {time(group.mapping.checkedAt || undefined)}
+              {group.mapping.pendingPhotos > 0
+                ? ` · รออ่าน/ตรวจซ้ำ ${group.mapping.pendingPhotos} รูป`
+                : ""}
+            </p>
+            {group.mapping.unmatched > 0 && (
+              <details className="facebook-unmatched">
+                <summary>
+                  ทรัพย์ที่ยังจับคู่ไม่ได้ {group.mapping.unmatched} รายการ
+                </summary>
+                {group.mapping.unmatchedProperties.map((property) => (
+                  <div key={property.id}>
+                    <span>
+                      {property.assetSequence} · {property.caseNumber}
+                    </span>
+                    <button
+                      onClick={() =>
+                        void onProperty(property.id).catch((error) =>
+                          setError(error.message),
+                        )
+                      }
+                    >
+                      เปิดทรัพย์
+                    </button>
+                  </div>
+                ))}
+              </details>
             )}
             {!group.posts.length && (
               <p className="muted">ยังไม่พบโพสต์ที่ระบุวันประมูลนี้ในข้อความ</p>

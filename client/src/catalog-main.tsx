@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
   MapPin,
   Bookmark,
+  EyeOff,
   Star,
   Maximize2,
   Minimize2,
@@ -751,6 +752,17 @@ function App() {
               />
               <Bookmark size={15} />
               เฉพาะที่บุ๊กมาร์ก
+            </label>
+            <label className="check bookmark-filter">
+              <input
+                type="checkbox"
+                checked={filters.showHidden === "true"}
+                onChange={(e) =>
+                  filter("showHidden", e.target.checked ? "true" : "")
+                }
+              />
+              <EyeOff size={15} />
+              แสดงทรัพย์ที่ซ่อนไว้
             </label>
           </aside>
           <section className="results">

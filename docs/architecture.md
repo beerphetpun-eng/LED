@@ -20,7 +20,13 @@ PostgreSQL stores source JSON separately from user JSON. Upsert never writes use
 
 Retention uses the Bangkok calendar date and one calendar month after the latest valid auction date. Unknown/invalid schedules are retained. Manual protection always overrides expiry. Other exceptions come from saved settings.
 
-LandsMaps returns coordinates and two evidence views after a bounded tile-loading wait. Facebook provides date-matched full images from visible public posts; it never claims row recognition or changes user auction status. Those adapters surface loading failures separately from genuine missing results.
+LandsMaps returns coordinates and two evidence views after a bounded tile-loading wait. Facebook provides date-matched full originals from public posts, with separately cached case recognition and highlighted evidence. It never changes user auction status. Those adapters surface loading failures separately from genuine missing results.
+
+`createFacebookWorkflow` owns the independent daily Facebook schedule, durable job state, separate photo and mapping actions, per-date targeting and single-flight receipts. The domain builds every date from the full current catalog, including hidden properties, and calculates authoritative photo completeness separately from property match coverage. Restarted or failed work retains a retry state. Transactional pruning removes only known-unused caption dates and queues originals after checking every retained source/shared-library reference; physical deletion rechecks references and preserves failed files for retry. An orphan-file failure is visible and does not prevent mapping.
+
+The row-context adapter reads sequence and plaintiff independently of the expected property values and requires agreement across image profiles. Only a one-digit serial discrepancy with identical prefix (including E), year, sequence and normalized plaintiff can qualify, without a competing current case. Current catalog candidates are rechecked on reads, original image hashes bind the evidence, raw OCR/case numbers stay unchanged, and the displayed match retains the printed case and corroborating proof. Exact case matching remains primary.
+
+The user JSON includes an independent hidden flag. Display queries exclude it by default and include it only with `showHidden=true`; source sync, expiry rules and shared Facebook date references use the full catalog. Autosaved preference patches do not touch the separately saved comment.
 
 The LandsMaps adapter inspects the response to its normal browser form submission because the source renders a misleading not-found dialog for an HTTP 200 quota error. A domain `SourceRateLimitError` pauses the application queue for 302 minutes. `geoRetryAt` survives restart and is independent of the weekly LED schedule. Only exact geographic/deed matches reuse previously verified parcel evidence; no direct authenticated API calls or quota bypass is used.
 

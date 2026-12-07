@@ -1,6 +1,116 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { facebookLibraryGroups } from "../server/domain/facebook-library.mjs";
+import {
+  facebookLibraryGroups,
+  facebookAlbumComplete,
+  pruneFacebookLibrary,
+  pruneLegacyFacebook,
+} from "../server/domain/facebook-library.mjs";
+
+test("all property dates include hidden records and photo completeness is independent of property mapping", () => {
+  const image = { url: "/evidence/fb-1-shared.jpg", photoId: "1" };
+  const album = {
+    url: "post",
+    text: "ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 5 พฤศจิกายน 2569",
+    publishedOn: "2026-11-09",
+    expectedPhotos: 1,
+    photoCountVerified: true,
+    images: [image],
+  };
+  const p = {
+    id: "one",
+    caseNumber: "ผบE1/66",
+    auctionDates: ["05/11/2569", "09/12/2569"],
+    user: { hidden: true },
+  };
+  const [future, past] = facebookLibraryGroups(
+    { albums: [album] },
+    [p],
+    "2026-12-08",
+    new Map([[image.url, { column: { "ผบE1/66": [{}] } }]]),
+  );
+  assert.equal(future.date, "2026-12-09");
+  assert.equal(future.photoComplete, false);
+  assert.equal(future.mapping.complete, false);
+  assert.equal(past.photoComplete, true);
+  assert.equal(past.mapping.complete, true);
+  assert.equal(past.mapping.matched, 1);
+  assert.equal(past.downloadedPhotos, 1);
+  const partial = facebookLibraryGroups(
+    { albums: [{ ...album, expectedPhotos: 2 }] },
+    [p],
+    "2026-12-08",
+    new Map([[image.url, { column: { "ผบE1/66": [{}] } }]]),
+  )[1];
+  assert.equal(partial.photoComplete, false);
+  assert.equal(partial.mapping.complete, true);
+  assert.equal(
+    facebookAlbumComplete({ ...album, photoCountVerified: false }),
+    false,
+  );
+  assert.equal(
+    facebookAlbumComplete({
+      ...album,
+      expectedPhotos: 2,
+      images: [image, image],
+    }),
+    false,
+  );
+  const unmatched = facebookLibraryGroups(
+    { albums: [album] },
+    [p],
+    "2026-12-08",
+    new Map([[image.url, { column: {} }]]),
+  )[1];
+  assert.equal(unmatched.photoComplete, true);
+  assert.equal(unmatched.mapping.complete, false);
+  assert.equal(unmatched.mapping.unmatchedProperties[0].id, p.id);
+});
+
+test("orphan pruning retains shared originals and unknown caption dates and includes hidden properties", () => {
+  const album = (date, url) => ({
+    url: date,
+    text: date
+      ? `ผลการขายทอดตลาดทรัพย์ ประจำวันที่ ${date} พฤศจิกายน 2569`
+      : "unknown caption",
+    images: [{ url }],
+  });
+  const retained = album("5", "/evidence/fb-shared.jpg"),
+    orphan = {
+      ...album("6", "/evidence/fb-orphan.jpg"),
+      images: [
+        { url: "/evidence/fb-shared.jpg" },
+        { url: "/evidence/fb-orphan.jpg" },
+      ],
+    },
+    unknown = album("", "/evidence/fb-unknown.jpg");
+  const result = pruneFacebookLibrary(
+    {
+      albums: [retained, orphan, unknown],
+      posts: [retained, orphan, unknown],
+      discovery: { "2026-11-05": {}, "2026-11-06": {} },
+    },
+    [{ auctionDates: ["05/11/2569"], user: { hidden: true } }],
+  );
+  assert.equal(result.removedAlbums, 1);
+  assert.deepEqual(result.index.albums, [retained, unknown]);
+  assert.deepEqual(result.index.posts, [retained, unknown]);
+  assert.deepEqual(result.unusedImages, ["/evidence/fb-orphan.jpg"]);
+  assert.deepEqual(Object.keys(result.index.discovery), ["2026-11-05"]);
+  const source = {
+    caseNumber: "raw",
+    facebook: { posts: [orphan, unknown] },
+    assetComponents: [{ facebook: { posts: [retained, orphan] } }],
+  };
+  const pruned = pruneLegacyFacebook(source, new Set(["2026-11-05"]));
+  assert.equal(pruned.changed, true);
+  assert.equal(pruned.property.caseNumber, "raw");
+  assert.deepEqual(pruned.property.facebook.posts, [unknown]);
+  assert.deepEqual(pruned.property.assetComponents[0].facebook.posts, [
+    retained,
+  ]);
+  assert.equal(source.facebook.posts.length, 2);
+});
 
 test("library groups use the caption date, include delayed results and expose missing auction days", () => {
   const result = {

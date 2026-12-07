@@ -8,6 +8,7 @@ const album = {
   text: "ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 5 พฤศจิกายน 2569",
   publishedOn: "2026-11-09",
   expectedPhotos: 1,
+  photoCountVerified: true,
   images: [{ url: image }],
 };
 const property = (

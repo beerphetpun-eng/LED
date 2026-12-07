@@ -49,6 +49,8 @@ export function createCatalogHttp({
       facebookSharedAlbums: true,
       facebookCaseFilter: true,
       facebookCaseReview: true,
+      facebookDailyWorkflow: true,
+      propertyVisibility: true,
       deedRefresh: true,
     };
     try {
@@ -144,6 +146,17 @@ export function createCatalogHttp({
     )
       return res.status(400).json({ error: "วันที่ค้นหาไม่ถูกต้อง" });
     res.status(202).json(await facebook.start(date));
+  });
+  app.post("/api/facebook/library/map", async (req, res) => {
+    const date = req.body?.date ?? null;
+    if (
+      date !== null &&
+      (typeof date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        auctionISO(date.split("-").reverse().join("/")) !== date)
+    )
+      return res.status(400).json({ error: "วันที่ค้นหาไม่ถูกต้อง" });
+    res.status(202).json(await facebook.map(date));
   });
   app.use("/api", (req, res) => res.status(404).json({ error: "ไม่พบ API" }));
   app.use("/evidence", express.static(evidencePath, { dotfiles: "deny" }));

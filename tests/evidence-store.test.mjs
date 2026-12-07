@@ -13,7 +13,9 @@ test("evidence deletion accepts only files inside its directory and is repeatabl
     await assert.rejects(store.remove("/evidence/../fixture.png"));
     await assert.rejects(store.remove("C:/Windows/file.png"));
     await access(file);
-    await store.remove("/evidence/fixture.png");
+    await Promise.all(
+      Array.from({ length: 12 }, () => store.remove("/evidence/fixture.png")),
+    );
     await assert.rejects(access(file));
     await store.remove("/evidence/fixture.png");
   } finally {

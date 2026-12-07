@@ -28,6 +28,45 @@ function send(url, headers, method = "GET", body) {
   });
 }
 
+test("Facebook date mapping is an explicit background action with validated dates", async (t) => {
+  const dates = [];
+  const app = createCatalogHttp({
+    repository: { alert: async () => {} },
+    facebook: {
+      map: async (date) => {
+        dates.push(date);
+        return { running: true, activePhase: "mapping", activeDate: date };
+      },
+    },
+    sync: {},
+    root: tmpdir(),
+    evidencePath: tmpdir(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = async (date) => {
+    const body = JSON.stringify({ date });
+    return send(
+      base + "/api/facebook/library/map",
+      {
+        "X-Land-Radar": "1",
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+      "POST",
+      body,
+    );
+  };
+  const accepted = await post("2026-11-05");
+  assert.equal(accepted.status, 202);
+  assert.equal((await accepted.json()).running, true);
+  assert.equal((await post("2026-02-30")).status, 400);
+  assert.equal((await post({})).status, 400);
+  assert.deepEqual(dates, ["2026-11-05"]);
+});
+
 test("new Quick Tunnel hostnames serve the full app and same-origin edits without reconfiguration", async (t) => {
   const directory = await mkdtemp(
     path.join(tmpdir(), "land-radar-quick-tunnel-"),

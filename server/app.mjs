@@ -15,8 +15,12 @@ import { loadGeography } from "./infrastructure/geography-source.mjs";
 import { createFacebookSource } from "./infrastructure/facebook-source.mjs";
 import { createFacebookCaseIndex } from "./infrastructure/facebook-case-index.mjs";
 import { facebookCaseVersion } from "./domain/facebook-case.mjs";
+import { auctionISO, facebookPostDetails } from "./domain/catalog.mjs";
 import { createFacebookCaseReview } from "./application/facebook-case-review.mjs";
 import { createFacebookVerifiedReadings } from "./infrastructure/facebook-verified-readings.mjs";
+import { createFacebookRowContexts } from "./infrastructure/facebook-row-context.mjs";
+import { createFacebookMapper } from "./application/facebook-mapper.mjs";
+import { createFacebookWorkflow } from "./application/facebook-workflow.mjs";
 const remoteAccess = await readFile(
   new URL("./data/remote-access.json", import.meta.url),
   "utf8",
@@ -45,14 +49,43 @@ const verifiedCases = createFacebookVerifiedReadings({
   evidencePath,
   records: caseAudit.images,
 });
+const rowContexts = createFacebookRowContexts({
+  evidencePath,
+  async candidates(url) {
+    const [properties, library] = await Promise.all([
+      db.facebookMatchingProperties(),
+      db.getState("facebook_public_posts", { albums: [] }),
+    ]);
+    const dates = new Set(
+      library.albums
+        .filter((album) => album.images.some((image) => image.url === url))
+        .map((album) => facebookPostDetails(album)?.date)
+        .filter(Boolean),
+    );
+    return properties.filter((property) =>
+      property.auctionDates?.some((raw) => dates.has(auctionISO(raw))),
+    );
+  },
+  report: (url, message) =>
+    db.recordCheck({
+      key: "facebook-row:" + url,
+      message: message ? "Facebook อ่านลำดับ/โจทก์ไม่ได้: " + message : null,
+      retryable: true,
+      attempts: 1,
+    }),
+  read: (url) => db.getState("facebook_rows_v1:" + url),
+  write: (url, record) => db.setState("facebook_rows_v1:" + url, record),
+});
+const verifyFacebookIndex = async (url, index) =>
+  rowContexts.verify(url, await verifiedCases.verify(url, index));
 const facebookCases = createFacebookCaseIndex({
   evidencePath,
-  verify: verifiedCases.verify,
+  verify: verifyFacebookIndex,
   read: (url) => db.getState(`facebook_cases_v${facebookCaseVersion}:` + url),
   write: (url, index) =>
     db.setState(`facebook_cases_v${facebookCaseVersion}:` + url, index),
 });
-const facebook = createFacebookSource(evidencePath, {
+const facebookSource = createFacebookSource(evidencePath, {
   caseIndex: facebookCases,
   postIndex: {
     read: () => db.getState("facebook_public_posts", { posts: [] }),
@@ -74,17 +107,17 @@ const facebook = createFacebookSource(evidencePath, {
     };
   },
 });
-const sharedAlbums = await db.getState("facebook_public_posts", { albums: [] });
-void facebookCases
-  .rebuild(sharedAlbums.albums || [])
-  .then(({ total, checked }) => {
-    console.log(
-      `Facebook case index v${facebookCaseVersion}: ${checked}/${total} images`,
-    );
-  })
-  .catch((error) => {
-    console.warn("Facebook case index:", error.message.split("\n")[0]);
-  });
+const facebook = createFacebookWorkflow({
+  repository: db,
+  source: facebookSource,
+  caseIndex: facebookCases,
+  mapper: createFacebookMapper({
+    caseIndex: facebookCases,
+    contexts: rowContexts,
+  }),
+  files: createEvidenceStore(evidencePath),
+});
+await facebook.init();
 const app = createCatalogHttp({
   repository: db,
   sync,
@@ -92,7 +125,15 @@ const app = createCatalogHttp({
   facebook,
   caseReview: createFacebookCaseReview({
     repository: db,
-    verifyIndexes: verifiedCases.indexes,
+    verifyIndexes: async (indexes) =>
+      new Map(
+        await Promise.all(
+          [...indexes].map(async ([url, index]) => [
+            url,
+            await verifyFacebookIndex(url, index),
+          ]),
+        ),
+      ),
     findings: caseAudit.findings || [],
   }),
   root,

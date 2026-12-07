@@ -28,7 +28,9 @@ test("verified evidence is applied to reads while the reusable OCR cache remains
       };
     },
   };
-  const albums = [{ expectedPhotos: 1, images: [photos[0]] }];
+  const albums = [
+    { expectedPhotos: 1, photoCountVerified: true, images: [photos[0]] },
+  ];
   const index = createFacebookCaseIndex(options);
   await index.rebuild(albums);
   const result = await index.forAlbums(albums, "ผบE.5189/2567");
@@ -67,7 +69,9 @@ test("shared pictures are scanned once and only a matching case can see each pic
       });
     },
   });
-  const albums = [{ expectedPhotos: 2, images: photos }];
+  const albums = [
+    { expectedPhotos: 2, photoCountVerified: true, images: photos },
+  ];
   const [waitingA, waitingB] = await Promise.all([
     index.forAlbums(albums, "ผบE.4958 / 2568"),
     index.forAlbums(albums, "พ.1854 / 2563"),
@@ -153,7 +157,9 @@ test("rebuilding ignores the old cache that discarded E and caches every shared 
 
 test("unreadable images retain a retry state across restart and never become a negative case search", async () => {
   const saved = new Map();
-  const albums = [{ expectedPhotos: 1, images: [photos[0]] }];
+  const albums = [
+    { expectedPhotos: 1, photoCountVerified: true, images: [photos[0]] },
+  ];
   let now = 1000,
     attempts = 0;
   const options = {

@@ -1,0 +1,186 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createFacebookWorkflow } from "../server/application/facebook-workflow.mjs";
+
+function fixture() {
+  let now = new Date("2026-12-08T03:00:00Z");
+  const properties = [
+    {
+      id: "one",
+      caseNumber: "ผบE123/66",
+      auctionDates: ["05/11/2569"],
+      user: { hidden: true },
+    },
+  ];
+  const album = {
+    text: "ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 5 พฤศจิกายน 2569",
+    url: "post",
+    publishedOn: "2026-11-09",
+    expectedPhotos: 1,
+    photoCountVerified: true,
+    images: [{ url: "/evidence/fb-1.jpg", photoId: "1" }],
+  };
+  const states = new Map([["facebook_public_posts", { albums: [album] }]]),
+    calls = {
+      fetch: [],
+      map: [],
+      files: [],
+      completed: [],
+      alerts: [],
+      validated: 0,
+    };
+  const indexes = new Map([
+    ["/evidence/fb-1.jpg", { column: { "ผบE123/66": [{}] } }],
+  ]);
+  const repository = {
+    allProperties: async () => properties,
+    getState: async (key, fallback) =>
+      structuredClone(states.get(key) ?? fallback),
+    setState: async (key, value) => states.set(key, structuredClone(value)),
+    pruneUnusedFacebook: async () => ({ removedAlbums: 0, queuedFiles: 0 }),
+    pendingFiles: async () => [
+      "/evidence/fb-orphan.jpg",
+      "/evidence/fb-shared.jpg",
+      "/evidence/led-1.png",
+    ],
+    fileReferenced: async (url) => url.includes("shared"),
+    completeFile: async (url) => calls.completed.push(url),
+    alert: async (message) => calls.alerts.push(message),
+  };
+  const source = {
+    status: async () => ({ running: false, warnings: [] }),
+    refresh: async (force, date) => calls.fetch.push(date),
+    validateLibrary: async () => calls.validated++,
+    stopIndex: async () => {},
+    forProperty: async (p) => ({ id: p.id }),
+  };
+  const caseIndex = { snapshot: async () => indexes, rebuild: async () => {} };
+  const mapper = {
+    map: async (args) => calls.map.push(args),
+    stop: async () => {},
+  };
+  const options = {
+    repository,
+    source,
+    caseIndex,
+    mapper,
+    files: { remove: async (url) => calls.files.push(url) },
+    clock: () => now,
+  };
+  return {
+    options,
+    properties,
+    states,
+    calls,
+    source,
+    indexes,
+    advance: (ms) => {
+      now = new Date(now.getTime() + ms);
+    },
+  };
+}
+
+test("a locked orphan file stays queued and visible without blocking property mapping", async () => {
+  const f = fixture();
+  f.options.files.remove = async () => {
+    throw Error("file locked");
+  };
+  const workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  await workflow.map("2026-11-05");
+  await workflow.wait();
+  assert.equal(f.calls.map.length, 1);
+  assert.equal(f.calls.alerts.length, 1);
+  assert.match((await workflow.status()).lastError, /1 ไฟล์/);
+  assert.deepEqual(f.calls.completed, ["/evidence/fb-shared.jpg"]);
+  assert.equal((await workflow.status()).lastCleanup.failedFiles, 1);
+});
+test("mapping one catalog day performs no Facebook network calls and includes hidden properties", async () => {
+  const f = fixture(),
+    workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  const receipt = await workflow.map("2026-11-05");
+  assert.equal(receipt.running, true);
+  await workflow.wait();
+  assert.deepEqual(f.calls.fetch, []);
+  assert.equal(f.calls.map.length, 1);
+  assert.equal(f.calls.map[0].properties[0].id, "one");
+  assert.deepEqual(f.calls.files, ["/evidence/fb-orphan.jpg"]);
+  assert.deepEqual(f.calls.completed, [
+    "/evidence/fb-orphan.jpg",
+    "/evidence/fb-shared.jpg",
+  ]);
+  assert.equal((await workflow.library()).groups[0].mapping.complete, true);
+  assert.ok(f.states.get("facebook_workflow").mapping["2026-11-05"].checkedAt);
+  await assert.rejects(workflow.map("2026-11-06"), /ไม่พบวัน/);
+});
+test("daily scheduling persists Bangkok days and repairs only missing stages across restart", async () => {
+  const f = fixture(),
+    workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  await workflow.tick();
+  await workflow.wait();
+  assert.equal(f.calls.validated, 1);
+  assert.equal(f.calls.fetch.length, 0);
+  assert.equal(f.calls.map.length, 0);
+  await workflow.tick();
+  await workflow.wait();
+  assert.equal(f.calls.validated, 1);
+  const restarted = createFacebookWorkflow(f.options);
+  await restarted.init();
+  await restarted.tick();
+  await restarted.wait();
+  assert.equal(f.calls.validated, 1);
+  f.advance(86400000);
+  f.indexes.clear();
+  await restarted.tick();
+  await restarted.wait();
+  assert.equal(f.calls.map.length, 1);
+  assert.equal(f.calls.fetch.length, 0);
+  f.advance(86400000);
+  f.states.get("facebook_public_posts").albums[0].photoCountVerified = false;
+  await restarted.tick();
+  await restarted.wait();
+  assert.equal(f.calls.fetch.length, 1);
+});
+test("jobs are single-flight, errors are visible, and failed daily work resumes after a bounded delay", async () => {
+  const f = fixture();
+  let release;
+  f.source.refresh = async () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  const workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  await workflow.start("2026-11-05");
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  await workflow.start("2026-11-05");
+  assert.equal((await workflow.status()).running, true);
+  release();
+  await workflow.wait();
+  assert.equal(f.calls.map.length, 1);
+  f.states.get("facebook_public_posts").albums = [];
+  f.source.refresh = async () => {
+    throw Error("public source unavailable");
+  };
+  await workflow.tick();
+  await workflow.wait();
+  assert.equal(
+    (await workflow.status()).lastError,
+    "public source unavailable",
+  );
+  assert.equal(f.calls.alerts.length, 1);
+  await workflow.tick();
+  await workflow.wait();
+  assert.equal(f.calls.alerts.length, 1);
+  f.advance(15 * 60000);
+  f.source.refresh = async () => {};
+  await workflow.tick();
+  await workflow.wait();
+  assert.equal((await workflow.status()).lastError, null);
+  f.states.get("facebook_workflow").activeJob = { action: "mapping" };
+  const resumed = createFacebookWorkflow(f.options);
+  await resumed.init();
+  assert.match((await resumed.status()).lastError, /ขัดจังหวะ/);
+  assert.equal(f.states.get("facebook_workflow").lastDailyDay, null);
+});

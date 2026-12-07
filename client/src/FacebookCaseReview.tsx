@@ -24,13 +24,20 @@ type Review = {
     sourceOffice?: string;
     sourceNotice?: string;
     auditNotes?: { message: string; imageUrl: string }[];
+    corroboratedMatches?: {
+      imageUrl: string;
+      observedCaseNumber: string;
+      sequence: string;
+      plaintiff: string;
+      reason: string;
+    }[];
     eligiblePosts?: { date: string; url: string }[];
     unreadableRows: number;
     otherDatePhotos: string[];
   }[];
 };
 const labels: Record<ReviewStatus, string> = {
-  matched: "พบรูปตรงเลขคดี",
+  matched: "จับคู่รูปกับทรัพย์ได้",
   needs_ocr_review: "มีโพสต์แล้ว · ยังต้องตรวจเลขคดี",
   missing_posts: "ยังไม่มีโพสต์ตรงวันประมูล",
   awaiting_announcement: "รอประกาศนัดอนาคต",
@@ -199,6 +206,15 @@ export function FacebookCaseReview({
                     {note.message}{" "}
                     <a href={note.imageUrl} target="_blank" rel="noreferrer">
                       ดูต้นฉบับ
+                    </a>
+                  </p>
+                ))}
+                {item.corroboratedMatches?.map((proof) => (
+                  <p key={proof.imageUrl} className="small">
+                    {proof.reason} · ในภาพ {proof.observedCaseNumber} · ลำดับ{" "}
+                    {proof.sequence} · โจทก์ {proof.plaintiff}{" "}
+                    <a href={proof.imageUrl} target="_blank" rel="noreferrer">
+                      ดูหลักฐาน
                     </a>
                   </p>
                 ))}

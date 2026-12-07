@@ -4,6 +4,7 @@ import { propertyPricing } from "./pricing.mjs";
 
 export const emptyUser = () => ({
   bookmarked: false,
+  hidden: false,
   stars: 0,
   comment: "",
   auctionStatus: "",
@@ -111,6 +112,7 @@ export function validateUser(input) {
   const u = { ...emptyUser(), ...input };
   if (
     typeof u.bookmarked !== "boolean" ||
+    typeof u.hidden !== "boolean" ||
     typeof u.protected !== "boolean" ||
     !Number.isInteger(u.stars) ||
     u.stars < 0 ||
@@ -205,6 +207,7 @@ export function filterProperties(items, f = {}) {
     const u = p.user || emptyUser();
     const price = (p.pricing || propertyPricing(p)).total;
     return (
+      (f.showHidden === "true" || !u.hidden) &&
       (!f.q ||
         clean(
           [

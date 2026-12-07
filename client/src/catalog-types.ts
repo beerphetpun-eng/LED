@@ -1,5 +1,6 @@
 export type UserNotes = {
   bookmarked: boolean;
+  hidden: boolean;
   stars: number;
   comment: string;
   auctionStatus: string;
@@ -39,6 +40,7 @@ export type FacebookResult = {
     unreadable: number;
     uncertainRows?: number;
     verified?: number;
+    corroborated?: number;
     incomplete: number;
   };
   posts: {
@@ -51,6 +53,13 @@ export type FacebookResult = {
       sourceUrl: string;
       photoId: string;
       caseBoxes?: CaseBox[];
+      matchProof?: {
+        method: string;
+        observedCaseNumber: string;
+        sequence: string;
+        plaintiff: string;
+        reason: string;
+      };
     }[];
     expectedPhotos?: number | null;
     downloadedPhotos?: number;
@@ -65,6 +74,11 @@ export type FacebookLibraryStatus = {
   photos: number;
   warnings: string[];
   progress?: { message: string; targetDate: string | null } | null;
+  activePhase?: string | null;
+  activeDate?: string | null;
+  lastDailyAt?: string | null;
+  nextDailyAt?: string | null;
+  lastError?: string | null;
 };
 export type FacebookLibraryData = FacebookLibraryStatus & {
   groups: {
@@ -73,6 +87,24 @@ export type FacebookLibraryData = FacebookLibraryStatus & {
     available: boolean;
     awaitingAnnouncement: boolean;
     checkedAt: string | null;
+    photoComplete: boolean;
+    downloadedPhotos: number;
+    expectedPhotos: number | null;
+    eligibleAlbums: number;
+    completedAlbums: number;
+    mapping: {
+      total: number;
+      matched: number;
+      unmatched: number;
+      complete: boolean;
+      pendingPhotos: number;
+      checkedAt: string | null;
+      unmatchedProperties: {
+        id: string;
+        caseNumber: string;
+        assetSequence: string;
+      }[];
+    };
     posts: (Omit<FacebookResult["posts"][number], "match"> & {
       albumKey: string;
       kind: "result" | "announcement" | null;

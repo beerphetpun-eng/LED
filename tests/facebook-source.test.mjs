@@ -42,6 +42,11 @@ test("shared sync fills an album once and two properties read the same files wit
   const indexed = [];
   const source = createFacebookSource(directory, {
     maxScrolls: 0,
+    readCatalog: async () => ({
+      dates: ["29/10/2563"],
+      legacy: [],
+      properties: [{ id: "one", auctionDates: ["29/10/2563"] }],
+    }),
     caseIndex: {
       rebuild: async (albums) =>
         indexed.push(
@@ -77,7 +82,10 @@ test("shared sync fills an album once and two properties read the same files wit
               `<article><div>Thursday 29 October 2020 at 16:40 <a href="https://web.facebook.com/ledcm2/posts/${slug}">post</a></div><p data-ad-preview="message">ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 29 ตุลาคม 2563</p><a href="https://web.facebook.com/photo/?fbid=1&amp;set=pcb.900">+1</a></article>`;
             await route.fulfill({
               contentType: "text/html; charset=utf-8",
-              body: card("first") + card("alias"),
+              body:
+                card("first") +
+                card("alias") +
+                `<script type="application/json">${JSON.stringify({ post_id: "900", creation_time: Date.parse("2020-10-29T09:40:00Z") / 1000, message: { text: "ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 29 ตุลาคม 2563" }, attachments: [{ all_subattachments: { count: 2, nodes: [{ media: { __typename: "Photo", id: "1" } }, { media: { __typename: "Photo", id: "2" } }] } }] })}</script>`,
             });
           });
           return context;
@@ -156,6 +164,97 @@ test("public feed extraction keeps post text and observed photo links together",
     });
   } finally {
     await browser.close();
+  }
+});
+
+test("a permalink revealing a different caption day never downloads into the requested auction day", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "land-radar-caption-test-"));
+  let index = { posts: [] },
+    downloads = 0;
+  const source = createFacebookSource(dir, {
+    maxScrolls: 0,
+    maxArchivePages: 0,
+    readCatalog: async () => ({
+      dates: ["29/10/2563", "30/10/2563"],
+      legacy: [],
+      properties: [],
+    }),
+    postIndex: {
+      read: async () => index,
+      write: async (value) => {
+        index = value;
+      },
+    },
+    downloadAlbum: async () => {
+      downloads++;
+      return { images: [] };
+    },
+    launchBrowser: async () => {
+      const browser = await chromium.launch();
+      return {
+        close: () => browser.close(),
+        newContext: async (options) => {
+          const context = await browser.newContext(options);
+          await context.route("https://web.facebook.com/**", async (route) => {
+            const date = route.request().url().includes("/posts/")
+              ? "30"
+              : "29";
+            await route.fulfill({
+              contentType: "text/html; charset=utf-8",
+              body: `<article><div>Saturday 31 October 2020 at 16:40 <a href="https://web.facebook.com/ledcm2/posts/first">post</a></div><p data-ad-preview="message">ผลการขายทอดตลาดทรัพย์ ประจำวันที่ ${date} ตุลาคม 2563</p><a href="https://web.facebook.com/photo/?fbid=1&amp;set=pcb.900">photo</a></article>`,
+            });
+          });
+          return context;
+        },
+      };
+    },
+  });
+  try {
+    await source.refresh(true, "2020-10-29");
+    assert.equal(downloads, 0);
+    assert.equal(index.albums.length, 0);
+  } finally {
+    await source.stopIndex();
+    assert(path.resolve(dir).startsWith(path.resolve(tmpdir()) + path.sep));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("deleted or empty original files invalidate album completeness before automatic repair", async () => {
+  const dir = await mkdtemp(
+    path.join(tmpdir(), "land-radar-missing-photo-test-"),
+  );
+  await writeFile(path.join(dir, "fb-1.jpg"), "saved");
+  await writeFile(path.join(dir, "fb-2.jpg"), "");
+  let index = {
+    albums: [
+      {
+        expectedPhotos: 3,
+        photoCountVerified: true,
+        images: [
+          { photoId: "1", url: "/evidence/fb-1.jpg" },
+          { photoId: "2", url: "/evidence/fb-2.jpg" },
+          { photoId: "3", url: "/evidence/fb-3.jpg" },
+        ],
+      },
+    ],
+  };
+  const source = createFacebookSource(dir, {
+    postIndex: {
+      read: async () => index,
+      write: async (value) => {
+        index = value;
+      },
+    },
+  });
+  try {
+    assert.equal((await source.status()).complete, 1);
+    await source.validateLibrary();
+    assert.equal((await source.status()).partial, 1);
+    assert.equal(index.albums[0].images.length, 1);
+  } finally {
+    assert(path.resolve(dir).startsWith(path.resolve(tmpdir()) + path.sep));
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

@@ -10,6 +10,7 @@ import {
   emptyUser,
   filterProperties,
   validateUser,
+  validateUserPatch,
   validateSettings,
   matchPost,
   selectFacebookPosts,
@@ -18,6 +19,55 @@ import {
   facebookPublishedDay,
   defaultSettings,
 } from "../server/domain/catalog.mjs";
+test("hidden properties are excluded by default and only explicitly included without changing other filters or retention", () => {
+  const user = {
+    ...emptyUser(),
+    hidden: true,
+    bookmarked: true,
+    stars: 4,
+    comment: "keep my note",
+  };
+  const visible = { id: "visible", price: 100, user: emptyUser() };
+  const hidden = {
+    id: "hidden",
+    price: 200,
+    user,
+    auctionDates: ["01/01/2560"],
+  };
+  assert.equal(emptyUser().hidden, false);
+  assert.deepEqual(filterProperties([visible, hidden], {}), [visible]);
+  assert.deepEqual(
+    filterProperties([visible, hidden], { showHidden: "false" }),
+    [visible],
+  );
+  assert.deepEqual(
+    filterProperties([visible, hidden], { showHidden: "true" }),
+    [visible, hidden],
+  );
+  assert.deepEqual(
+    filterProperties([visible, hidden], {
+      showHidden: "true",
+      bookmarked: "true",
+      stars: "4",
+    }),
+    [hidden],
+  );
+  assert.deepEqual(
+    filterProperties([visible, hidden], { bookmarked: "true" }),
+    [],
+  );
+  assert.deepEqual(
+    filterProperties(
+      [visible, { ...hidden, user: { ...user, hidden: false } }],
+      {},
+    ).map((p) => p.id),
+    ["visible", "hidden"],
+  );
+  assert.deepEqual(validateUserPatch({ hidden: true }), { hidden: true });
+  assert.throws(() => validateUserPatch({ hidden: "true" }));
+  assert.equal(shouldExpire(hidden, "manual", "2026-12-08"), true);
+  assert.equal(validateUser(user).comment, user.comment);
+});
 test("defaults are weekly Chiang Mai city and only explicit deletion protection", () => {
   const s = defaultSettings();
   assert.equal(s.intervalHours, 168);

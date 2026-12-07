@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   Bookmark,
+  Eye,
+  EyeOff,
   Star,
   X,
   ExternalLink,
@@ -233,19 +235,31 @@ export function PropertyDetails({
                 aria-label="บันทึกอัตโนมัติ"
                 disabled={!!pendingPreferences}
               >
-                <button
-                  className={user.bookmarked ? "bookmark active" : "bookmark"}
-                  aria-pressed={user.bookmarked}
-                  onClick={() =>
-                    void savePreferences({ bookmarked: !user.bookmarked })
-                  }
-                >
-                  <Bookmark
-                    size={17}
-                    fill={user.bookmarked ? "currentColor" : "none"}
-                  />
-                  {user.bookmarked ? "บุ๊กมาร์กแล้ว" : "บุ๊กมาร์กทรัพย์"}
-                </button>
+                <div className="property-visibility-actions">
+                  <button
+                    className={user.bookmarked ? "bookmark active" : "bookmark"}
+                    aria-pressed={user.bookmarked}
+                    onClick={() =>
+                      void savePreferences({ bookmarked: !user.bookmarked })
+                    }
+                  >
+                    <Bookmark
+                      size={17}
+                      fill={user.bookmarked ? "currentColor" : "none"}
+                    />
+                    {user.bookmarked ? "บุ๊กมาร์กแล้ว" : "บุ๊กมาร์กทรัพย์"}
+                  </button>
+                  <button
+                    className={user.hidden ? "bookmark active" : "bookmark"}
+                    aria-pressed={Boolean(user.hidden)}
+                    onClick={() =>
+                      void savePreferences({ hidden: !user.hidden })
+                    }
+                  >
+                    {user.hidden ? <Eye size={17} /> : <EyeOff size={17} />}
+                    {user.hidden ? "เลิกซ่อนทรัพย์" : "ซ่อนทรัพย์"}
+                  </button>
+                </div>
                 <div className="stars" aria-label="ให้คะแนนทรัพย์">
                   <button
                     className={user.stars === 0 ? "chosen" : ""}
@@ -548,7 +562,8 @@ export function PropertyDetails({
                   )}
                   {facebookFilter.matched > 0 && (
                     <p>
-                      พบเลขคดี {p.caseNumber} ใน {facebookFilter.matched} รูป
+                      จับคู่ทรัพย์คดี {p.caseNumber} ได้{" "}
+                      {facebookFilter.matched} รูป
                     </p>
                   )}
                   {Boolean(facebookFilter.verified) && (
@@ -562,6 +577,13 @@ export function PropertyDetails({
                     <p>
                       ยังจับคู่เลขคดี {p.caseNumber} ไม่ได้จาก{" "}
                       {facebookFilter.checked} รูปที่อ่านด้วย OCR
+                    </p>
+                  )}
+                  {Boolean(facebookFilter.corroborated) && (
+                    <p className="muted">
+                      จับคู่ด้วยลำดับและโจทก์ตรงกัน{" "}
+                      {facebookFilter.corroborated} รูป ·
+                      เลขคดีในภาพคล้ายพิมพ์ตกหล่น
                     </p>
                   )}
                   {facebookFilter.status === "no_case" && (
@@ -627,6 +649,15 @@ export function PropertyDetails({
                           boxes={im.caseBoxes}
                           alt={"ตารางประกาศขายทอดตลาดฉบับเต็ม"}
                         />
+                        {im.matchProof && (
+                          <span className="facebook-match-proof">
+                            ในภาพ: {im.matchProof.observedCaseNumber} · ลำดับ{" "}
+                            {im.matchProof.sequence} · โจทก์{" "}
+                            {im.matchProof.plaintiff}
+                            <br />
+                            {im.matchProof.reason}
+                          </span>
+                        )}
                       </button>
                     ))}
                   </div>
