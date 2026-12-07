@@ -287,7 +287,10 @@ export function FacebookLibrary({
                 </a>
                 <p className="small">
                   เก็บแล้ว {post.images.length}{" "}
-                  {post.expectedPhotos ? `จาก ${post.expectedPhotos}` : ""} รูป
+                  {post.photoCountVerified && post.expectedPhotos
+                    ? `จาก ${post.expectedPhotos}`
+                    : "(ยังไม่ยืนยันจำนวนทั้งหมด)"}{" "}
+                  รูป
                   {" · "}
                   {post.complete
                     ? "รูปครบตามจำนวนที่ทราบ"

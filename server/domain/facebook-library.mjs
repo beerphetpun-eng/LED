@@ -81,12 +81,16 @@ export function facebookLibraryGroups(
           .map((property) => property.id),
       );
       const matched = matchedIds.size;
-      const expected = selected.every(
-        (post) =>
-          Number.isSafeInteger(post.expectedPhotos) && post.expectedPhotos > 0,
-      )
-        ? selected.reduce((n, post) => n + post.expectedPhotos, 0)
-        : null;
+      const expected =
+        selected.length > 0 &&
+        selected.every(
+          (post) =>
+            post.photoCountVerified === true &&
+            Number.isSafeInteger(post.expectedPhotos) &&
+            post.expectedPhotos > 0,
+        )
+          ? selected.reduce((n, post) => n + post.expectedPhotos, 0)
+          : null;
       const pending = urls.filter(
         (url) => !indexes.has(url) || indexes.get(url)?.status === "unreadable",
       ).length;

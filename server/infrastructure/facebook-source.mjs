@@ -540,8 +540,8 @@ export function createFacebookSource(
         if (
           known &&
           completeAlbum({ ...known, images: priorImages }) &&
-          (!preview.photoCountVerified ||
-            preview.expectedPhotos === known.expectedPhotos)
+          preview.photoCountVerified &&
+          preview.expectedPhotos === known.expectedPhotos
         )
           continue;
         let post = preview;
@@ -583,6 +583,7 @@ export function createFacebookSource(
           text: post.text,
           publishedOn: post.publishedOn,
           expectedPhotos: post.expectedPhotos,
+          photoCountVerified: post.photoCountVerified,
           albumKey: key,
         });
         if (attempted.has(key)) continue;
@@ -664,6 +665,7 @@ export function createFacebookSource(
           publishedOn: post.publishedOn,
           text: post.text,
           expectedPhotos: post.expectedPhotos,
+          photoCountVerified: post.photoCountVerified,
           albumKey: albumIdentity(post),
         });
       }

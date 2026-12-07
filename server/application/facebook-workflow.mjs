@@ -18,6 +18,8 @@ export function createFacebookWorkflow({
     stopping = false;
   let state = { mapping: {}, lastDailyDay: null, lastError: null };
   let progress = null;
+  let nextCheckAt = null;
+  const pollMs = 15 * 60000;
   const save = () => repository.setState("facebook_workflow", state);
   async function init() {
     state = {
@@ -57,23 +59,29 @@ export function createFacebookWorkflow({
   }
   async function status() {
     const current = await source.status();
+    const currentProgress =
+      progress?.phase === "photos" && current.progress
+        ? { ...current.progress, phase: "photos" }
+        : progress || current.progress;
     const day = bangkokDay(clock());
+    const due = state.retryAt
+      ? Date.parse(state.retryAt)
+      : state.lastDailyDay === day
+        ? Date.parse(day + "T00:00:00+07:00") + 86400000
+        : clock().getTime();
+    const next =
+      nextCheckAt === null
+        ? Math.max(clock().getTime(), due)
+        : nextCheckAt +
+          Math.max(0, Math.ceil((due - nextCheckAt) / pollMs)) * pollMs;
     return {
       ...current,
       running: Boolean(task) || current.running,
-      progress:
-        progress?.phase === "photos" && current.progress
-          ? { ...current.progress, phase: "photos" }
-          : progress || current.progress,
+      progress: currentProgress,
       activePhase: progress?.phase || null,
-      activeDate: progress?.targetDate || null,
+      activeDate: currentProgress?.targetDate || null,
       lastDailyAt: state.lastDailyAt || null,
-      nextDailyAt:
-        state.retryAt ||
-        new Date(
-          Date.parse(day + "T00:00:00+07:00") +
-            (state.lastDailyDay === day ? 86400000 : 0),
-        ).toISOString(),
+      nextDailyAt: new Date(next).toISOString(),
       lastError: state.lastError,
       lastCleanup: state.lastCleanup || null,
     };
@@ -282,15 +290,19 @@ export function createFacebookWorkflow({
   }
   function scheduleIndex() {
     if (timer) return;
+    const check = () => {
+      nextCheckAt = clock().getTime() + pollMs;
+      return tick();
+    };
     timer = setInterval(
       () =>
-        void tick().catch((error) =>
+        void check().catch((error) =>
           console.warn("Facebook schedule:", error.message),
         ),
-      15 * 60000,
+      pollMs,
     );
     timer.unref();
-    void tick().catch((error) =>
+    void check().catch((error) =>
       console.warn("Facebook schedule:", error.message),
     );
   }

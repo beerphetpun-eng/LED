@@ -31,6 +31,7 @@ test("all property dates include hidden records and photo completeness is indepe
   );
   assert.equal(future.date, "2026-12-09");
   assert.equal(future.photoComplete, false);
+  assert.equal(future.expectedPhotos, null);
   assert.equal(future.mapping.complete, false);
   assert.equal(past.photoComplete, true);
   assert.equal(past.mapping.complete, true);

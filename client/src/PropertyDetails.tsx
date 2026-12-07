@@ -621,14 +621,15 @@ export function PropertyDetails({
                     <ExternalLink size={13} />
                   </a>
                   <p className="small muted">เผยแพร่ {post.publishedOn}</p>
-                  {post.expectedPhotos != null &&
+                  {post.photoCountVerified &&
+                    post.expectedPhotos != null &&
                     post.downloadedPhotos != null && (
                       <p className="small muted">
                         ดึงได้ {post.downloadedPhotos} จาก {post.expectedPhotos}{" "}
                         รูป
                       </p>
                     )}
-                  {post.expectedPhotos === null && (
+                  {!post.photoCountVerified && (
                     <p className="small muted">
                       Facebook ยังไม่แสดงจำนวนรูปทั้งหมดของโพสต์นี้
                     </p>

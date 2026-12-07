@@ -87,6 +87,11 @@ test("a locked orphan file stays queued and visible without blocking property ma
   };
   const workflow = createFacebookWorkflow(f.options);
   await workflow.init();
+  assert(
+    Date.parse((await workflow.status()).nextDailyAt) >=
+      Date.parse("2026-12-08T03:00:00Z"),
+    "overdue daily work never displays a past next-run time",
+  );
   await workflow.map("2026-11-05");
   await workflow.wait();
   assert.equal(f.calls.map.length, 1);
@@ -156,6 +161,13 @@ test("jobs are single-flight, errors are visible, and failed daily work resumes 
   while (!release) await new Promise((resolve) => setImmediate(resolve));
   await workflow.start("2026-11-05");
   assert.equal((await workflow.status()).running, true);
+  f.source.status = async () => ({
+    running: true,
+    warnings: [],
+    progress: { message: "archive", targetDate: "2026-11-05" },
+  });
+  assert.equal((await workflow.status()).activeDate, "2026-11-05");
+  f.source.status = async () => ({ running: false, warnings: [] });
   release();
   await workflow.wait();
   assert.equal(f.calls.map.length, 1);

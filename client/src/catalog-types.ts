@@ -62,6 +62,7 @@ export type FacebookResult = {
       };
     }[];
     expectedPhotos?: number | null;
+    photoCountVerified?: boolean;
     downloadedPhotos?: number;
   }[];
 };

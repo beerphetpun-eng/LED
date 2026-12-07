@@ -1,6 +1,7 @@
 import { stat, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { imageSize } from "image-size";
 
 export async function existingFacebookImages(images, evidencePath) {
   const found = new Map();
@@ -33,6 +34,12 @@ export async function downloadFacebookAlbum({
   navigate,
 }) {
   const images = [];
+  const limit =
+    candidate.photoCountVerified === true &&
+    Number.isSafeInteger(expectedPhotos) &&
+    expectedPhotos > 0
+      ? expectedPhotos
+      : priorImages.length + 500;
   let loginRequired = false;
   const seen = new Set();
   const downloadedSources = new Set();
@@ -109,7 +116,11 @@ export async function downloadFacebookAlbum({
       `.${filename}-${randomUUID()}.tmp`,
     );
     try {
-      await writeFile(temporaryFile, await response.body());
+      const bytes = await response.body();
+      const dimensions = imageSize(bytes);
+      if (!dimensions.width || !dimensions.height)
+        throw Error("ไฟล์รูป Facebook ไม่สมบูรณ์");
+      await writeFile(temporaryFile, bytes);
       await rename(temporaryFile, path.join(evidencePath, filename));
     } finally {
       await rm(temporaryFile, { force: true });
@@ -135,14 +146,17 @@ export async function downloadFacebookAlbum({
     const traverse = link === startLink || link === candidate.albumStart;
     return { link, traverse, direction: "next" };
   });
-  if (startLink && expectedPhotos > links.size)
+  if (
+    startLink &&
+    (!candidate.photoCountVerified || expectedPhotos > links.size)
+  )
     visits.push({
       link: startLink,
       traverse: true,
       direction: "previous",
     });
   for (const { link, traverse, direction } of visits) {
-    if (seen.size >= expectedPhotos) break;
+    if (seen.size >= limit) break;
     const seed = new URL(link);
     if (seen.has(seed.searchParams.get("fbid")) && !traverse) continue;
     try {
@@ -152,7 +166,7 @@ export async function downloadFacebookAlbum({
       });
       const visited = new Set();
       previousSrc = "";
-      while (seen.size < expectedPhotos && visited.size < expectedPhotos) {
+      while (seen.size < limit && visited.size < limit) {
         const current = new URL(page.url());
         const photoId = current.searchParams.get("fbid");
         if (
@@ -166,13 +180,16 @@ export async function downloadFacebookAlbum({
           try {
             await capture(photoId);
             seen.add(photoId);
-          } catch {
+          } catch (error) {
+            warnings.push(
+              `โหลดภาพ ${photoId} ไม่สำเร็จ: ${error.message.split("\n")[0]}`,
+            );
             // An unavailable image must not prevent checking the next one.
           }
         } else {
           await findPhoto().catch(() => {});
         }
-        if (!traverse || seen.size >= expectedPhotos) break;
+        if (!traverse || seen.size >= limit) break;
         const step = await navigate(page, current, direction);
         loginRequired ||= step.loginRequired;
         if (!step.advanced) break;
@@ -181,5 +198,9 @@ export async function downloadFacebookAlbum({
       warnings.push(`อ่านรูปบางส่วนไม่สำเร็จ: ${e.message.split("\n")[0]}`);
     }
   }
+  if (!candidate.photoCountVerified && seen.size >= limit)
+    warnings.push(
+      "ยังยืนยันจำนวนรูปทั้งหมดไม่ได้ ถึงขอบเขตตรวจรอบนี้แล้ว จะลองต่อในรอบถัดไป",
+    );
   return { images, loginRequired };
 }
