@@ -9,6 +9,7 @@ import {
   SourceRateLimitError,
 } from "../domain/errors.mjs";
 import { clean, district } from "../domain/parsing.mjs";
+import { evidenceIssue, nonEvidenceWarnings } from "../domain/evidence.mjs";
 
 const dayMs = 24 * 60 * 60 * 1000;
 const verified = (p) =>
@@ -429,26 +430,30 @@ export function createSyncService({
             evidenceImages,
             evidenceReady,
             evidenceVersion,
+            error:
+              [
+                ...nonEvidenceWarnings(c.error),
+                ...(!evidenceReady ? [evidenceIssue(evidenceImages)] : []),
+              ].join(" · ") || null,
           };
         });
         const { screenshotUrl, evidenceImages, evidenceVersion } = updated[0];
         const ready = updated.filter((c) => c.evidenceReady === true).length;
         // Retain warnings unrelated to the photo capture.
-        const otherWarnings = (property.error || "")
-          .split(" · ")
-          .filter(
-            (part) =>
-              part &&
-              !/^(ภาพประกาศยังโหลดไม่ครบ|รูปถ่ายทรัพย์จากต้นทางยังตรวจได้ไม่ครบ)/.test(
-                part,
-              ),
-          );
+        const otherWarnings = nonEvidenceWarnings(property.error);
+        const photoWarnings = [
+          ...new Set(
+            updated
+              .filter((component) => component.evidenceReady === false)
+              .map((component) => evidenceIssue(component.evidenceImages)),
+          ),
+        ];
         await db.updateSource(id, {
           screenshotUrl,
           evidenceImages,
           evidenceVersion,
           evidenceReady: ready === updated.length,
-          error: otherWarnings.join(" · ") || null,
+          error: [...otherWarnings, ...photoWarnings].join(" · ") || null,
           ...(property.assetComponents?.length
             ? { assetComponents: updated }
             : {}),

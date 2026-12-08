@@ -155,6 +155,17 @@ export type Property = {
     checkedAt: string;
     photos?: { total: number; loaded: number };
     previousCaptureKept?: boolean;
+    photoChecks?: {
+      attempts: number;
+      checkedAt?: string;
+      recovered: string[];
+      failures: {
+        url: string;
+        kind: string;
+        status?: number;
+        contentType?: string;
+      }[];
+    };
   };
   parcels: Parcel[];
   status: string;

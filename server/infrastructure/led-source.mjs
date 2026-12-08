@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { LED } from "./browser-service.mjs";
 import { evidenceVersion, waitForEvidenceImages } from "./evidence-images.mjs";
 import { componentKey } from "../domain/asset-components.mjs";
+import { evidenceIssue } from "../domain/evidence.mjs";
 import {
   clean,
   number,
@@ -330,12 +331,7 @@ export function createLedSource(
           }
           if (!evidence.ready) {
             p.status = "needs_review";
-            p.error = [
-              p.error,
-              evidence.photos
-                ? `รูปถ่ายทรัพย์จากต้นทางยังตรวจได้ไม่ครบ (${evidence.photos.loaded}/${evidence.photos.total} รูป) ระบบจะลองเก็บใหม่ในรอบถัดไป`
-                : `ภาพประกาศยังโหลดไม่ครบ (${evidence.loaded}/${evidence.total} รูป) ระบบจะลองเก็บใหม่ในรอบถัดไป`,
-            ]
+            p.error = [p.error, evidenceIssue(evidence)]
               .filter(Boolean)
               .join(" · ");
           }

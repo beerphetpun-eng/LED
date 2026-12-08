@@ -531,6 +531,10 @@ a {
   text-align: left;
   font-size: 12px;
 }
+.evidence-status small {
+  display: block;
+  margin-top: 4px;
+}
 .facebook-date-content {
   padding: 8px 12px 20px;
 }

@@ -34,14 +34,44 @@ function EvidenceStatus({ property }: { property: Property }) {
       </small>
     );
   const { loaded, total } = images.photos;
+  const failures = images.photoChecks?.failures || [];
   return (
-    <small className={property.evidenceReady ? "muted" : "inline-error"}>
-      {total === 0
-        ? "ไม่พบรูปถ่ายทรัพย์ในหน้าต้นทาง"
-        : `รูปถ่ายทรัพย์ที่โหลดได้ ${loaded}/${total} รูป`}
-      {images.previousCaptureKept && " · แสดงภาพประกาศที่เก็บไว้ก่อนหน้า"}
-      {!property.evidenceReady && " · ระบบจะตรวจใหม่ในรอบซิงค์"}
-    </small>
+    <div className="evidence-status">
+      <small className={property.evidenceReady ? "muted" : "inline-error"}>
+        {total === 0
+          ? "ไม่พบรูปถ่ายทรัพย์ในหน้าต้นทาง"
+          : `รูปถ่ายทรัพย์ที่โหลดได้ ${loaded}/${total} รูป`}
+        {images.previousCaptureKept && " · แสดงภาพประกาศที่เก็บไว้ก่อนหน้า"}
+        {!property.evidenceReady && " · ระบบจะตรวจใหม่ในรอบซิงค์"}
+      </small>
+      {failures.map((failure) => (
+        <small className="inline-error" key={failure.url}>
+          {failure.kind === "error_page"
+            ? "ต้นทางส่ง Error Pages แทนรูป (HTTP 200)"
+            : failure.kind === "not_image"
+              ? "ต้นทางตอบกลับเป็นข้อมูลที่ไม่ใช่รูปภาพ"
+              : failure.kind === "invalid_image"
+                ? "ไฟล์รูปจากต้นทางไม่สมบูรณ์"
+                : failure.status
+                  ? `ต้นทางโหลดรูปไม่ได้ (HTTP ${failure.status})`
+                  : "ลองโหลดรูปเดิมซ้ำแล้ว แต่ยังไม่สำเร็จ"}
+          {/^https:\/\/asset\.led\.go\.th\/PPKPicture\//i.test(failure.url) && (
+            <>
+              {" "}
+              ·{" "}
+              <a href={failure.url} target="_blank" rel="noreferrer">
+                เปิดรูปจากต้นทาง
+              </a>
+            </>
+          )}
+        </small>
+      ))}
+      {Boolean(images.photoChecks?.recovered.length) && (
+        <small className="muted">
+          กู้รูปจาก URL เดิมสำเร็จ {images.photoChecks!.recovered.length} รูป
+        </small>
+      )}
+    </div>
   );
 }
 export function PropertyDetails({

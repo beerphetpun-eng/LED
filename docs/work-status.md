@@ -1,6 +1,16 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-08. No active agent task. Facebook daily workflow, property visibility, and the requested overall system review are complete and deployed.
+Updated 2026-12-08. Active task: investigate and repair incomplete LED property photos.
+
+## Active agent task
+
+- User asks to fix the remaining issues from the system review. Main d60a05a CI47903503148 and code ae63720 CI47903456745 now passed after GitHub recovered; the old CI limitation is resolved. No need to change the workflow for that failure.
+- Branch fix/led-photo-recovery, base d60a05a, initially clean. Inspect all18 incomplete LED components plus one legacy unverified record, using normal source forms and actual image URLs/responses. Repair what can be fixed without guessing image identities or substituting another property. Keep better existing evidence and record honest source failures. No LandsMaps calls needed; preserve cooldown and active jobs.
+- Temporary302-minute task heartbeat led created for this task. Completion: diagnose actual source, implement/test safe recovery if possible, audit property identities/notes/evidence, live smoke and required tests/build, commit/push/merge, delete heartbeat and verify absent. A healthy application or genuinely unavailable source pictures alone must not keep the loop active. No usage limit.
+- Next: instrument the LED adapter through its checkImages port to observe failed photo URLs and normal responses; start with prior sample b56df90f01f8a2f9ce37eb15a3510e24, then group unresolved components by scope for one-pass review. Ignored reports/backups stay in server/data.
+- Actual19-component audit completed via six normal source scopes:13 broken-image components (12 unique URLs) all return200 text/html Error Pages,2 declarations have no property photo,3 rows are red,1 legacy record is no longer listed. No current failing image is recoverable while those source responses persist. Added same-URL transient recovery, byte/decode validation, bounded early exit for confirmed source errors, domain warning handling and UI source links.130 tests passed; preview build passed. Live new helper on the original sample confirmed error_page diagnostics after one exact-URL retry without a false success.
+- Applied actual browser-response diagnostics to14 properties/15 components and updated review alerts; all907 identities, notes, price/pricing, coordinates and existing screenshot references were verified unchanged. Source audit/reports/backups are ignored in server/data. Need final tests/build, safe idle deploy, actual UI/API and live manual refresh verification, commit/push/CI/merge, delete heartbeat led and close checkpoint. No LandsMaps calls made.
+- Deployed safely while both jobs idle; live desktop1440/mobile390/320 UI shows the exact source reason and source link with no page errors/overflow. The actual refresh button blocked duplicate actions, completed a normal source pass, returned complete:false with error_page and retained notes/parcels. All130 tests and production build passed; source sample confirms current missing bytes cannot be recovered by waiting/retrying. Next: final format/build, commit/push CI, merge and heartbeat cleanup. Private verification server/data/led-recovery-ui-verification.json and led-photo-final-safety.json.
 
 ## Latest completed task
 

@@ -16,6 +16,8 @@ flowchart LR
 
 The LED adapter owns form preparation, pagination, red-row exclusion and detail extraction. The sync form has only geographical values; display filters never reach the adapter. A stable identity uses source sale lot, asset sequence, case and province. It deliberately distinguishes a new sale lot from a repeated fetch of the same listing.
 
+For a broken property photo, the evidence adapter retries the exact observed same-origin PPKPicture resource once with the current browser session, without changing its path or following recovery redirects. Valid image bytes can be supplied back to that same image request, followed by the normal browser decode/settle checks. HTML error responses, missing files and denied requests remain failures with persisted response diagnostics; definite failures need not idle until the full image timeout. The application preserves unrelated warnings and user notes and clears image errors only after successful evidence recovery. Source-absent and red rows are retained without inventing pictures or changing the user's auction status.
+
 PostgreSQL stores source JSON separately from user JSON. Upsert never writes user JSON on conflict. A per-run ledger records first/last seen and increments once per sync run, despite multiple progress callbacks. Superseded and expired evidence enters a durable file-GC queue in the same transaction as the data change. Only unreferenced allowlisted files within the evidence directory can be removed; failed deletions remain queued.
 
 Retention uses the Bangkok calendar date and one calendar month after the latest valid auction date. Unknown/invalid schedules are retained. Manual protection always overrides expiry. Other exceptions come from saved settings.

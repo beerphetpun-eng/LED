@@ -315,6 +315,60 @@ test("photo refresh targets incomplete components and only patches evidence", as
   assert.equal(result.property.price, 100);
   assert.equal(result.property.error, "อ่านวันประมูลไม่ได้");
 });
+
+test("an incomplete manual photo refresh keeps a precise warning until the same evidence is repaired", async () => {
+  const t = setup(),
+    old = {
+      id: "photo",
+      province: "เชียงใหม่",
+      district: "เมืองเชียงใหม่",
+      price: 100,
+      user: { hidden: true, comment: "keep" },
+      parcels: [{ deed: "1" }],
+      error: "อ่านวันประมูลไม่ได้",
+      componentKey: "one",
+      evidenceReady: false,
+      screenshotUrl: "/evidence/old.png",
+    };
+  t.records.set(old.id, old);
+  let ready = false;
+  t.options.source.extract = async (job) => {
+    job.properties = [
+      {
+        componentKey: "one",
+        screenshotUrl: old.screenshotUrl,
+        evidenceReady: ready,
+        evidenceImages: {
+          ready,
+          photos: { total: 1, loaded: ready ? 1 : 0 },
+          photoChecks: {
+            attempts: 1,
+            recovered: [],
+            failures: ready
+              ? []
+              : [
+                  {
+                    url: "https://asset.led.go.th/PPKPicture/one.jpg",
+                    kind: "error_page",
+                    status: 200,
+                  },
+                ],
+          },
+        },
+      },
+    ];
+  };
+  const partial = await t.service.refreshPhotos(old.id);
+  assert.equal(partial.complete, false);
+  assert.match(partial.property.error, /Error Pages/);
+  assert.match(partial.property.error, /อ่านวันประมูลไม่ได้/);
+  assert.deepEqual(partial.property.user, old.user);
+  assert.deepEqual(partial.property.parcels, old.parcels);
+  ready = true;
+  const repaired = await t.service.refreshPhotos(old.id);
+  assert.equal(repaired.complete, true);
+  assert.equal(repaired.property.error, "อ่านวันประมูลไม่ได้");
+});
 test("daily quota pauses the parcel queue for 302 minutes and resumes after restart without duplicating source retrieval", async () => {
   let now = new Date("2026-11-12T12:00:00Z"),
     limited = true,

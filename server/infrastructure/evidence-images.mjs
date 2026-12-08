@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { createLedPhotoRecovery } from "./led-photo-recovery.mjs";
 
 export const evidenceVersion = 3;
 
@@ -41,12 +42,20 @@ export async function waitForEvidenceImages(
   }
   await page.evaluate(() => window.scrollTo(0, 0));
   const deadline = Date.now() + timeout;
+  const recovery = createLedPhotoRecovery();
   const complete = (r) =>
     r.total > 0 &&
     r.total === r.loaded &&
     (!requirePhoto || r.photos.total > 0);
   let result = await page.evaluate(inspectImages);
   while (!complete(result) && Date.now() < deadline) {
+    const terminal = await recovery.repair(page, signal, deadline);
+    result = await page.evaluate(inspectImages);
+    if (
+      complete(result) ||
+      (terminal > 0 && result.total - result.loaded <= terminal)
+    )
+      break;
     await delay(Math.min(250, Math.max(0, deadline - Date.now())), undefined, {
       signal,
     });
@@ -81,14 +90,18 @@ export async function waitForEvidenceImages(
   });
   signal.throwIfAborted();
   const final = await page.evaluate(inspectImages);
+  const ready =
+    decoded &&
+    complete(result) &&
+    complete(final) &&
+    final.total === result.total &&
+    final.photos.total === result.photos.total;
+  const photoChecks = recovery.report();
+  if (ready) photoChecks.failures = [];
   return {
     ...final,
-    ready:
-      decoded &&
-      complete(result) &&
-      complete(final) &&
-      final.total === result.total &&
-      final.photos.total === result.photos.total,
+    ready,
     checkedAt: new Date().toISOString(),
+    photoChecks,
   };
 }
