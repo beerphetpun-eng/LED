@@ -1,8 +1,14 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-08. No active agent task. LED image recovery and source-response diagnosis are complete and deployed.
+Updated 2026-12-09. No active agent task. The property unit-price column is complete and deployed.
 
 ## Latest completed task
+
+- Added sortable ราคาต่อหน่วย immediately after total price in the property table. It uses full mortgage-inclusive total divided by actual area: baht/square wah for land and baht/square metre for condos (normalized areaSqWa multiplied by four). Fractional area is retained; display uses at most two decimals. Missing price or nonpositive/missing area shows a dash. Example1,000,000/100 square wah displays10,000 baht/square wah.
+- Verified9 controlled cases on1440/390px, ascending/descending ordering with unknown values last, all907 current properties, zero browser errors and no page overflow.130 server tests, production client build, formatting and feature CI48347685384 passed commit72e09c8. Frontend served immediately without restarting backend jobs or changing database records.
+- Branch feat/property-unit-price fast-forward merged/pushed to main. Read-only private verification is server/data/unit-price-verification.json. No continuation heartbeat was created for this short task.
+
+## LED image recovery (2026-12-08)
 
 - User asked to fix the remaining CI/image issues. Previous main d60a05a CI47903503148 and code ae63720 CI47903456745 passed after GitHub recovered, resolving the former service-outage limitation.
 - Inspected all19 unresolved LED components through six normal public source scopes:13 broken-image components/12 unique URLs return200 text/html Error Pages;2 announcements have no property photo;3 rows are red and were not opened;1 historical record is not listed. No filenames/hosts were guessed and no other listing's image was substituted. These actual source conditions remain visible and do not keep an agent loop active.
