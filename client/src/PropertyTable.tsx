@@ -51,6 +51,11 @@ const columns: Column[] = [
     },
   },
   {
+    label: "คอมเมนต์",
+    value: (p) => p.user.comment.trim() || null,
+    truncate: true,
+  },
+  {
     label: "จำนองติดไป",
     value: (p) => Number(p.pricing.carriesMortgage),
     display: (p) => (p.pricing.carriesMortgage ? "มี" : "—"),

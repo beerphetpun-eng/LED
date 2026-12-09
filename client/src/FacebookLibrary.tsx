@@ -79,15 +79,17 @@ export function FacebookLibrary({
     }
   };
   const groups =
-    data?.groups.filter((group) =>
-      filter === "missing"
-        ? !group.photoComplete || !group.mapping.complete
-        : filter === "unmapped"
-          ? !group.mapping.complete
-          : filter === "saved"
-            ? group.posts.length > 0
-            : true,
-    ) || [];
+    data?.groups
+      .filter((group) =>
+        filter === "missing"
+          ? !group.photoComplete || !group.mapping.complete
+          : filter === "unmapped"
+            ? !group.mapping.complete
+            : filter === "saved"
+              ? group.posts.length > 0
+              : true,
+      )
+      .sort((a, b) => (b.date || "").localeCompare(a.date || "")) || [];
   return (
     <section
       className="facebook-library"
@@ -154,7 +156,7 @@ export function FacebookLibrary({
       ))}
       <FacebookCaseReview revision={status.checkedAt} onProperty={onProperty} />
       <label className="facebook-library-filter">
-        แสดงวันที่
+        แสดงวันที่ (วันประมูลล่าสุดก่อน)
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="all">ทั้งหมด</option>
           <option value="saved">มีโพสต์ในคลัง</option>
