@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Star } from "lucide-react";
-import { auctionDay, money } from "./catalog-api";
+import { auctionDay, money, pricePerArea } from "./catalog-api";
 import { mapLocationLabel } from "./approximate-location";
 import type { Property } from "./catalog-types";
 
@@ -35,6 +35,20 @@ const columns: Column[] = [
     label: "ราคารวม (บาท)",
     value: (p) => p.pricing.total,
     display: (p) => money(p.pricing.total),
+  },
+  {
+    label: "ราคาต่อหน่วย",
+    value: (p) => pricePerArea(p).value,
+    display: (p) => {
+      const { value, unit } = pricePerArea(p);
+      return value === null ? (
+        "—"
+      ) : (
+        <>
+          {money(value)} <small className="muted">บาท/{unit}</small>
+        </>
+      );
+    },
   },
   {
     label: "จำนองติดไป",
