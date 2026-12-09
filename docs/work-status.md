@@ -1,8 +1,15 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-09. No active agent task. The property unit-price column is complete and deployed.
+Updated 2026-12-09. No active agent task. The comment column and descending Facebook auction-date order are complete and deployed.
 
 ## Latest completed task
+
+- Added a sortable คอมเมนต์ column immediately after ราคาต่อหน่วย. Blank/whitespace-only comments show a dash; long text uses the existing compact ellipsis with full text on hover. Existing saved notes are displayed read-only, with editing/saving still in Property Details.
+- The Facebook library explicitly sorts auction dates descending on the client after filtering and labels the list as newest auction date first. Backend ordering was already descending; client sorting now guarantees display order even for unordered API responses, without changing publication-date eligibility or sync behavior.
+- Verified six controlled comment cases, adjacency and sorting, all907 actual property comments, reversed API order across39 auction dates and saved-post filtering on1440/390px; no browser errors or page overflow.130 tests, production build, formatting and feature CI48352084997 passed commit7601711. No database writes or backend restarts were needed.
+- Branch feat/comments-facebook-order fast-forward merged/pushed to main. Private read-only verification is server/data/comments-facebook-order-verification.json. No continuation heartbeat created for this short task.
+
+## Property unit price (2026-12-09)
 
 - Added sortable ราคาต่อหน่วย immediately after total price in the property table. It uses full mortgage-inclusive total divided by actual area: baht/square wah for land and baht/square metre for condos (normalized areaSqWa multiplied by four). Fractional area is retained; display uses at most two decimals. Missing price or nonpositive/missing area shows a dash. Example1,000,000/100 square wah displays10,000 baht/square wah.
 - Verified9 controlled cases on1440/390px, ascending/descending ordering with unknown values last, all907 current properties, zero browser errors and no page overflow.130 server tests, production client build, formatting and feature CI48347685384 passed commit72e09c8. Frontend served immediately without restarting backend jobs or changing database records.
