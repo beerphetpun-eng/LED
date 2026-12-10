@@ -44,6 +44,23 @@ const columns: Column[] = [
     },
   },
   {
+    label: "ดาว",
+    value: (p) => p.user.stars,
+    display: (p) => (
+      <span className="table-stars">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Star
+            key={n}
+            size={13}
+            aria-hidden="true"
+            fill={n <= p.user.stars ? "currentColor" : "none"}
+          />
+        ))}
+        <span>{p.user.stars}/5</span>
+      </span>
+    ),
+  },
+  {
     label: "คอมเมนต์",
     value: (p) => p.user.comment.trim() || null,
     truncate: true,
@@ -65,23 +82,6 @@ const columns: Column[] = [
     display: (p) => (p.user.hidden ? "ซ่อนไว้" : "แสดง"),
   },
   { label: "โฉนด", value: (p) => p.deed || null, truncate: true },
-  {
-    label: "ดาว",
-    value: (p) => p.user.stars,
-    display: (p) => (
-      <span className="table-stars">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <Star
-            key={n}
-            size={13}
-            aria-hidden="true"
-            fill={n <= p.user.stars ? "currentColor" : "none"}
-          />
-        ))}
-        <span>{p.user.stars}/5</span>
-      </span>
-    ),
-  },
   {
     label: "บุ๊กมาร์ก",
     value: (p) => Number(p.user.bookmarked),

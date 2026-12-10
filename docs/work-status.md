@@ -1,8 +1,13 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-10. No active agent task. Property table columns have been reordered and deployed; no Codex continuation heartbeat is needed.
+Updated 2026-12-11. No active agent task. Stars now appear immediately before comments in the property table; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Moved ดาว immediately before คอมเมนต์, following ราคาต่อหน่วย. Other columns retain their order and shared definitions keep headers/cells aligned.
+- Verified on1440/390px with controlled0/3/5-star fixtures: requested adjacency, ascending/descending star sorting, case/deed column alignment and no page overflow or browser errors.133 tests, production client build and formatting passed. Read-only private verification: server/data/column-order-verification.json. No data writes or backend/source-job restarts were needed.
+
+## Case, visibility and deed column order (2026-12-10)
 
 - Moved เลขคดี, การแสดงผล and โฉนด together immediately after วันประมูลแรก in the property table. Shared column definitions keep header/cell alignment and sorting unchanged.
 - Verified on1440/390px: exact requested order, matching data cells, case sorting and no page overflow or browser errors.133 tests, production client build and formatting passed. Private read-only verification: server/data/column-order-verification.json. No database writes or backend/source-job restarts were needed.
