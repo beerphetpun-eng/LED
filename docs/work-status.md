@@ -1,8 +1,13 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-10. No active agent task. Windows auto-start and local public access are configured; no Codex continuation heartbeat is needed.
+Updated 2026-12-10. No active agent task. Property table columns have been reordered and deployed; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Moved เลขคดี, การแสดงผล and โฉนด together immediately after วันประมูลแรก in the property table. Shared column definitions keep header/cell alignment and sorting unchanged.
+- Verified on1440/390px: exact requested order, matching data cells, case sorting and no page overflow or browser errors.133 tests, production client build and formatting passed. Private read-only verification: server/data/column-order-verification.json. No database writes or backend/source-job restarts were needed.
+
+## Windows auto-start and public access (2026-12-10)
 
 - Restored Land Radar after the PC shutdown. PostgreSQL was already an Automatic Windows service; the web launcher and cloudflared had no startup registration. The user has no domain and chose to keep this PC as the server for now.
 - Installed/enabled Windows Task Scheduler task `Land Radar Background Services` under the owning Windows account using S4U (no saved password), boot/logon triggers and minute recovery, no runtime limit, no parallel instances and hidden execution. Boot registration succeeded with Windows administrator approval. The task invokes the actual Node executable and repo script without changing persistent Windows execution policy.

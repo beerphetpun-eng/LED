@@ -18,13 +18,6 @@ const columns: Column[] = [
   { label: "จังหวัด", value: (p) => p.province },
   { label: "อำเภอ", value: (p) => p.district },
   { label: "ตำบล", value: (p) => p.subdistrict },
-  { label: "เลขคดี", value: (p) => p.caseNumber },
-  {
-    label: "การแสดงผล",
-    value: (p) => Number(Boolean(p.user.hidden)),
-    display: (p) => (p.user.hidden ? "ซ่อนไว้" : "แสดง"),
-  },
-  { label: "โฉนด", value: (p) => p.deed || null, truncate: true },
   {
     label: "เนื้อที่",
     value: (p) => p.areaSqWa,
@@ -65,6 +58,13 @@ const columns: Column[] = [
     value: (p) => auctionDay(p.auctionDates[0] || "") || null,
     display: (p) => p.auctionDates[0] || "—",
   },
+  { label: "เลขคดี", value: (p) => p.caseNumber },
+  {
+    label: "การแสดงผล",
+    value: (p) => Number(Boolean(p.user.hidden)),
+    display: (p) => (p.user.hidden ? "ซ่อนไว้" : "แสดง"),
+  },
+  { label: "โฉนด", value: (p) => p.deed || null, truncate: true },
   {
     label: "ดาว",
     value: (p) => p.user.stars,
