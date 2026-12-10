@@ -95,9 +95,13 @@ const shutdown = new AbortController();
 const stop = () => shutdown.abort();
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+process.on("message", (message) => {
+  if (message === "shutdown") stop();
+});
 await superviseServer(path.join(server, "app.mjs"), {
   cwd: server,
   args: noBrowser ? [] : ["--open"],
   signal: shutdown.signal,
   log,
 });
+if (process.connected) process.disconnect();

@@ -6,7 +6,29 @@ React + PostgreSQL workspace for tracking LED auction properties locally at **ht
 
 ดับเบิลคลิก `Start.cmd` และเปิด http://127.0.0.1:5080 เก็บหน้าต่างโปรแกรมไว้ระหว่างใช้งาน กด Ctrl+C เพื่อหยุด หลังแก้ frontend ใช้ `Start.cmd --build` โดยหยุดโปรแกรมเดิมก่อน
 
-เมื่อเซิร์ฟเวอร์ล้ม ตัวเปิดโปรแกรมจะเริ่มเซิร์ฟเวอร์ใหม่โดยอัตโนมัติ เว้นช่วง 1–30 วินาทีเมื่อเกิดซ้ำ และบันทึกสาเหตุไว้ที่ `server/data/land-radar-supervisor.log` การกด Ctrl+C จะหยุดโปรแกรมตามปกติ หากปิดหน้าต่างตัวเปิดโปรแกรมหรือรีสตาร์ตเครื่อง ให้เปิด `Start.cmd` อีกครั้ง
+เมื่อเซิร์ฟเวอร์ล้ม ตัวเปิดโปรแกรมจะเริ่มเซิร์ฟเวอร์ใหม่โดยอัตโนมัติ เว้นช่วง 1–30 วินาทีเมื่อเกิดซ้ำ และบันทึกสาเหตุไว้ที่ `server/data/land-radar-supervisor.log` การกด Ctrl+C จะหยุดโปรแกรมตามปกติ หากติดตั้งระบบเปิดอัตโนมัติด้านล่าง ตัวดูแลเบื้องหลังจะเปิดเว็บกลับมาอีกจนกว่าจะปิดงานใน Task Scheduler
+
+### เปิดอัตโนมัติหลังเปิดเครื่อง
+
+เครื่องนี้ตั้งงาน **Land Radar Background Services** ใน Windows Task Scheduler แล้ว ให้เปิดเว็บและ Quick Tunnel ตั้งแต่บูตโดยไม่ต้องล็อกอิน ใช้บัญชี Windows เดิมแบบ S4U โดยไม่เก็บรหัสผ่าน และตรวจซ้ำทุกนาทีหากตัวดูแลหยุด ตัวดูแลตรวจโปรเซสทุก 10 วินาที ใช้เว็บ/tunnel ที่เปิดอยู่แล้ว และไม่เริ่มซ้ำ PostgreSQL ต้องเป็น Windows service แบบ Automatic (เครื่องนี้ตั้งไว้แล้ว)
+
+ติดตั้งใหม่หรือย้ายโฟลเดอร์ ให้เปิด PowerShell ด้วย **Run as administrator** ภายใต้บัญชี Windows เจ้าของข้อมูล แล้วรันจากโฟลเดอร์โครงการ:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-AutoStart.ps1 -AtStartup
+```
+
+`RemoteSigned` ในคำสั่งนี้มีผลเฉพาะตัวติดตั้งรอบนั้น ไม่เปลี่ยนนโยบายถาวร งานที่ลงทะเบียนเรียก Node ผ่าน PowerShell แบบซ่อนหน้าต่าง โดยไม่เปลี่ยนนโยบายรันสคริปต์ หากติดตั้งโดยไม่มี `-AtStartup` จะเริ่มเมื่อผู้ใช้ล็อกอินแทนและไม่ต้องใช้สิทธิ์ผู้ดูแล
+
+ลิงก์ล่าสุดอยู่ที่ `server/data/public-url.txt` และบันทึกการเริ่ม/หยุดรวมถึง tunnel อยู่ที่ `server/data/background-services.log` ลิงก์อาจเปลี่ยนเมื่อ tunnel เริ่มใหม่ ใช้คำสั่งนี้อ่านลิงก์:
+
+```powershell
+Get-Content .\server\data\public-url.txt
+```
+
+หากต้องการหยุดถาวร ให้ Disable งานใน Task Scheduler หรือรันตัวติดตั้งด้วย `-Uninstall` จาก PowerShell ของเจ้าของงาน (อาจต้อง Run as administrator) ก่อนหยุดโปรเซสที่ยังเปิดอยู่ การถอนงานไม่ลบข้อมูลหรือภาพ
+
+ต้องเปิดเครื่องและอินเทอร์เน็ตไว้ เว็บจะเข้าไม่ได้ขณะเครื่องดับ/หลับหรือเน็ตขาด เครื่องนี้ตั้งไม่ให้หลับอัตโนมัติเมื่อเสียบไฟอยู่แล้ว แต่โหมดแบตเตอรี่ยังใช้ค่าของ Windows ลิงก์ Quick Tunnel ไม่มีการรับประกัน uptime และไม่ใช่โดเมนถาวร ตาม [เอกสาร Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) หากต้องการ URL คงที่ ให้เพิ่มโดเมนในบัญชี Cloudflare และสร้าง named tunnel ที่ชี้มายัง `http://127.0.0.1:5080` พร้อมใส่ hostname ใน remote settings ด้านล่าง ถ้าต้องการให้เข้าได้แม้เครื่องนี้ปิด ต้องย้ายเว็บ ฐานข้อมูล และภาพไปยังเซิร์ฟเวอร์ที่เปิดตลอด
 
 เครื่องนี้ใช้ฐานข้อมูล `led_radar` / schema `land_radar` รหัสอยู่ใน `server/appsettings.Local.json` ซึ่งไม่รวมใน Git ภาพอยู่ใน `server/data/evidence/` ให้สำรองฐานข้อมูลและภาพคู่กัน
 

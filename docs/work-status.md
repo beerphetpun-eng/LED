@@ -1,8 +1,16 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-09. No active agent task. The comment column and descending Facebook auction-date order are complete and deployed.
+Updated 2026-12-10. No active agent task. Windows auto-start and local public access are configured; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Restored Land Radar after the PC shutdown. PostgreSQL was already an Automatic Windows service; the web launcher and cloudflared had no startup registration. The user has no domain and chose to keep this PC as the server for now.
+- Installed/enabled Windows Task Scheduler task `Land Radar Background Services` under the owning Windows account using S4U (no saved password), boot/logon triggers and minute recovery, no runtime limit, no parallel instances and hidden execution. Boot registration succeeded with Windows administrator approval. The task invokes the actual Node executable and repo script without changing persistent Windows execution policy.
+- Added a loopback-singleton background runner that reuses existing listeners, starts an exited web launcher/tunnel on its next ten-second check, waits for database-backed local health before starting the tunnel, rotates private logs and writes the discovered current Quick Tunnel URL to ignored `server/data/public-url.txt`. Added graceful launcher IPC shutdown/disconnect for managed operation. The existing server crash supervisor remains in place. Source syncs/data were not stopped or reset.
+- Verified133 tests, production client build, formatting, actual public HTTP200, PostgreSQL health, headless Chromium and duplicate-run prevention. Private report: `server/data/autostart-verification.json`. Task settings confirm enabled/running/S4U/boot+logon. AC sleep is already disabled; battery sleep remains unchanged. An optional additional S4U-account diagnostic UAC prompt was cancelled; no diagnostic task was created and it was not retried. A real reboot/before-login run has not been performed during the active sync.
+- Quick Tunnel addresses remain temporary and can rotate after restart. No domain or Cloudflare account was provisioned. The PC and internet must remain on; a permanent address needs a later named-tunnel/domain setup, and access while this PC is off requires an always-on host. See README startup instructions. No agent heartbeat was created for this task.
+
+## Table comments and Facebook date ordering (2026-12-09)
 
 - Added a sortable คอมเมนต์ column immediately after ราคาต่อหน่วย. Blank/whitespace-only comments show a dash; long text uses the existing compact ellipsis with full text on hover. Existing saved notes are displayed read-only, with editing/saving still in Property Details.
 - The Facebook library explicitly sorts auction dates descending on the client after filtering and labels the list as newest auction date first. Backend ordering was already descending; client sorting now guarantees display order even for unordered API responses, without changing publication-date eligibility or sync behavior.
