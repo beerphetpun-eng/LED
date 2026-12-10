@@ -1,8 +1,14 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-11. No active agent task. Stars now appear immediately before comments in the property table; no Codex continuation heartbeat is needed.
+Updated 2026-12-11. No active agent task. The table shows the next auction date and whole-baht unit prices rounded upward; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Replaced วันประมูลแรก with วันประมูลถัดไป. It selects the earliest valid remaining date including today in Bangkok, handles unsorted/mixed Buddhist/Gregorian schedules, rejects impossible calendar dates and shows a dash for elapsed/empty schedules. Sorting uses the actual next ISO day with unknowns last in both directions. The case/visibility/deed columns retain their position after it.
+- Unit prices display whole baht rounded upward (10,000.01 becomes10,001), preserving actual fractional area, carried mortgage totals, condo square-metre conversion and the precise quotient for sorting. Stored source/user data are unchanged.
+-137 tests, production build and formatting passed. Eight controlled cases on1440/390px verify date selection at Bangkok midnight while the browser uses Los Angeles time, both sort directions, expired/missing/invalid dates, unit-price rounding, zeros, missing prices, fractional area and condo units. No browser errors/overflow. Private read-only report: server/data/next-auction-verification.json. No backend/source-job restarts or database writes.
+
+## Stars before comments (2026-12-11)
 
 - Moved ดาว immediately before คอมเมนต์, following ราคาต่อหน่วย. Other columns retain their order and shared definitions keep headers/cells aligned.
 - Verified on1440/390px with controlled0/3/5-star fixtures: requested adjacency, ascending/descending star sorting, case/deed column alignment and no page overflow or browser errors.133 tests, production client build and formatting passed. Read-only private verification: server/data/column-order-verification.json. No data writes or backend/source-job restarts were needed.

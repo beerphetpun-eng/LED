@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Star } from "lucide-react";
-import { auctionDay, money, pricePerArea } from "./catalog-api";
+import { nextAuction, money, pricePerArea } from "./catalog-api";
 import { mapLocationLabel } from "./approximate-location";
 import type { Property } from "./catalog-types";
 
@@ -38,7 +38,7 @@ const columns: Column[] = [
         "—"
       ) : (
         <>
-          {money(value)} <small className="muted">บาท/{unit}</small>
+          {money(Math.ceil(value))} <small className="muted">บาท/{unit}</small>
         </>
       );
     },
@@ -71,9 +71,9 @@ const columns: Column[] = [
     display: (p) => (p.pricing.carriesMortgage ? "มี" : "—"),
   },
   {
-    label: "วันประมูลแรก",
-    value: (p) => auctionDay(p.auctionDates[0] || "") || null,
-    display: (p) => p.auctionDates[0] || "—",
+    label: "วันประมูลถัดไป",
+    value: (p) => nextAuction(p.auctionDates)?.day ?? null,
+    display: (p) => nextAuction(p.auctionDates)?.label ?? "—",
   },
   { label: "เลขคดี", value: (p) => p.caseNumber },
   {
