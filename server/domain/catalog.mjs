@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import { clean } from "./parsing.mjs";
 import { propertyPricing } from "./pricing.mjs";
 import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
+import {
+  auctionISO,
+  bangkokDay,
+  matchesNextAuction,
+  nextAuctionBounds,
+} from "../../shared/auction-date.mjs";
+export { auctionISO, bangkokDay } from "../../shared/auction-date.mjs";
 
 export const emptyUser = () => ({
   bookmarked: false,
@@ -58,24 +65,6 @@ export function detailIdentity(raw, row) {
     plaintiff: clean(raw.match(/(?:^|\n)โจทก์\s*\n([^\n]+)/)?.[1]),
     saleLot: clean(row[0]),
   };
-}
-export function auctionISO(value) {
-  const m = String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return null;
-  const y = +m[3] > 2400 ? +m[3] - 543 : +m[3],
-    month = +m[2],
-    day = +m[1];
-  const date = new Date(Date.UTC(y, month - 1, day));
-  if (
-    date.getUTCFullYear() !== y ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  )
-    return null;
-  return date.toISOString().slice(0, 10);
-}
-export function bangkokDay(now = new Date()) {
-  return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
 }
 export function expiryDay(dates) {
   if (!Array.isArray(dates) || !dates.length) return null;
@@ -198,6 +187,8 @@ export function filterProperties(items, f = {}) {
     areaMax = numeric("maxRai"),
     stars = numeric("stars");
   const unitBounds = unitPriceBounds(f);
+  const dateBounds = nextAuctionBounds(f),
+    today = bangkokDay();
   if (stars !== null && (!Number.isInteger(stars) || stars > 5))
     throw Error("ดาวต้องเป็น 0–5");
   if (
@@ -232,6 +223,7 @@ export function filterProperties(items, f = {}) {
       (min === null || (price !== null && price >= min)) &&
       (max === null || (price !== null && price <= max)) &&
       matchesUnitPrice({ ...p, pricing }, unitBounds) &&
+      matchesNextAuction(p, dateBounds, today) &&
       (areaMin === null ||
         (p.areaSqWa !== null && p.areaSqWa >= areaMin * 400)) &&
       (areaMax === null ||

@@ -1,6 +1,10 @@
 import type { Parcel, Property } from "./catalog-types";
 import { isCondo } from "../../shared/unit-price.mjs";
 export { pricePerArea } from "../../shared/unit-price.mjs";
+export {
+  nextAuction,
+  bangkokDay as today,
+} from "../../shared/auction-date.mjs";
 
 export async function api<T>(
   url: string,
@@ -70,26 +74,8 @@ export const time = (v?: string) =>
         timeStyle: "short",
       })
     : "—";
-export const today = () =>
-  new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 export function auctionDay(s: string) {
   const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!m) return "";
   return `${+m[3] > 2400 ? +m[3] - 543 : +m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-}
-
-export function nextAuction(dates: string[], reference = today()) {
-  let next: { day: string; label: string } | null = null;
-  for (const label of dates) {
-    const day = auctionDay(label);
-    if (!day || day < reference || (next && day >= next.day)) continue;
-    const date = new Date(`${day}T00:00:00Z`);
-    if (
-      !Number.isFinite(date.getTime()) ||
-      date.toISOString().slice(0, 10) !== day
-    )
-      continue;
-    next = { day, label };
-  }
-  return next;
 }

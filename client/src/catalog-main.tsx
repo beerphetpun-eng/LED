@@ -32,8 +32,17 @@ import type {
 } from "./catalog-types";
 import { api, mapParcels, money, time } from "./catalog-api";
 import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
+import {
+  bangkokDay,
+  matchesNextAuction,
+  nextAuctionBounds,
+} from "../../shared/auction-date.mjs";
 import { approximateLocation, mapLocationLabel } from "./approximate-location";
-import { PropertyMarkers, type PropertyPin } from "./PropertyMarkers";
+import {
+  PropertyMarkers,
+  mapLabelLayout,
+  type PropertyPin,
+} from "./PropertyMarkers";
 import { SyncPanel } from "./SyncPanel";
 import { GeocodingPanel, RetentionPanel } from "./SyncOperations";
 import { PropertyDetails } from "./PropertyDetails";
@@ -55,6 +64,8 @@ function ViewMap({
   selected,
   focusSelected,
   onBackgroundClick,
+  labelWidth,
+  labelHeight,
 }: {
   coordinates: L.LatLngTuple[];
   full: boolean;
@@ -62,6 +73,8 @@ function ViewMap({
   selected: Property | null;
   focusSelected: boolean;
   onBackgroundClick: () => void;
+  labelWidth: number;
+  labelHeight: number;
 }) {
   const map = useMapEvents({ click: onBackgroundClick });
   const key = JSON.stringify(coordinates);
@@ -77,15 +90,16 @@ function ViewMap({
   useEffect(() => {
     if (!visible) return;
     map.invalidateSize();
-    const view = `${full}:${key}`;
+    const view = `${full}:${key}:${labelWidth}:${labelHeight}`;
     if (fittedView.current === view || selected) return;
     fittedView.current = view;
     if (coordinates.length)
       map.fitBounds(L.latLngBounds(coordinates), {
-        padding: [45, 45],
+        paddingTopLeft: [labelWidth / 2 + 12, labelHeight + 12],
+        paddingBottomRight: [labelWidth / 2 + 12, 18],
         maxZoom: 14,
       });
-  }, [key, full, visible, selected?.id]);
+  }, [key, full, visible, selected?.id, labelWidth, labelHeight]);
   useEffect(() => {
     if (!focusSelected || !visible) return;
     if (!selected) return;
@@ -107,6 +121,19 @@ function App() {
     [facebookRefreshing, setFacebookRefreshing] = useState(false),
     [full, setFull] = useState(false),
     [mapTileError, setMapTileError] = useState(false),
+    [mapLabels, setMapLabels] = useState(() => {
+      try {
+        const saved = JSON.parse(
+          localStorage.getItem("land-radar-map-labels") || "{}",
+        );
+        return {
+          unitPrice: saved?.unitPrice === true,
+          stars: saved?.stars === true,
+        };
+      } catch {
+        return { unitPrice: false, stars: false };
+      }
+    }),
     [filtersCollapsed, setFiltersCollapsed] = useState(true),
     [view, setView] = useState<"map" | "list">("map"),
     [listMode, setListMode] = useState<"cards" | "table">("table"),
@@ -159,15 +186,19 @@ function App() {
   async function loadLibrary() {
     const request = ++requestNumber.current;
     const unitBounds = unitPriceBounds(filtersRef.current);
+    const dateBounds = nextAuctionBounds(filtersRef.current);
     const q = new URLSearchParams(
       Object.entries(filtersRef.current).filter(([, v]) => v !== ""),
     );
     const l = await api<Library>("/properties?" + q);
     if (request === requestNumber.current) {
+      const reference = bangkokDay();
       setLibrary({
         ...l,
-        items: l.items.filter((property) =>
-          matchesUnitPrice(property, unitBounds),
+        items: l.items.filter(
+          (property) =>
+            matchesUnitPrice(property, unitBounds) &&
+            matchesNextAuction(property, dateBounds, reference),
         ),
       });
       setLoading(false);
@@ -242,6 +273,13 @@ function App() {
     }, 250);
     return () => clearTimeout(timer);
   }, [filters]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("land-radar-map-labels", JSON.stringify(mapLabels));
+    } catch {
+      /* Map labels still work when browser storage is unavailable. */
+    }
+  }, [mapLabels]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -361,6 +399,7 @@ function App() {
   const confirmedCount = new Set(confirmedPins.map(({ p }) => p.id)).size;
   const approximateCount = pins.length - confirmedPins.length;
   const pendingLocationCount = library.items.length - confirmedCount;
+  const labelLayout = mapLabelLayout(mapLabels.unitPrice, mapLabels.stars);
   const withoutPinCount = pendingLocationCount - approximateCount;
   const field = (
     label: string,
@@ -773,6 +812,31 @@ function App() {
                 label: n + " ดาว",
               })),
             )}
+            <fieldset className="auction-date-filter">
+              <legend>วันประมูลถัดไป</legend>
+              <div className="range">
+                <label>
+                  ตั้งแต่วันที่
+                  <input
+                    aria-label="วันประมูลถัดไปเริ่มต้น"
+                    type="date"
+                    value={filters.nextAuctionFrom || ""}
+                    max={filters.nextAuctionTo || undefined}
+                    onChange={(e) => filter("nextAuctionFrom", e.target.value)}
+                  />
+                </label>
+                <label>
+                  ถึงวันที่
+                  <input
+                    aria-label="วันประมูลถัดไปสิ้นสุด"
+                    type="date"
+                    value={filters.nextAuctionTo || ""}
+                    min={filters.nextAuctionFrom || undefined}
+                    onChange={(e) => filter("nextAuctionTo", e.target.value)}
+                  />
+                </label>
+              </div>
+            </fieldset>
             {field("สถานะที่ผู้ใช้กรอก", "auctionStatus", [
               { value: "auctioning", label: "ยังอยู่ในสถานะประมูล" },
               { value: "ended", label: "จบการประมูลแล้ว" },
@@ -846,6 +910,42 @@ function App() {
                   รายการทรัพย์
                 </button>
               </div>
+              {view === "map" && (
+                <div
+                  className="map-label-options"
+                  role="group"
+                  aria-label="ข้อมูลบนหมุดแผนที่"
+                >
+                  <label>
+                    <input
+                      type="checkbox"
+                      aria-label="แสดงราคาต่อหน่วยบนแผนที่"
+                      checked={mapLabels.unitPrice}
+                      onChange={(e) =>
+                        setMapLabels((current) => ({
+                          ...current,
+                          unitPrice: e.target.checked,
+                        }))
+                      }
+                    />
+                    ราคาต่อหน่วย
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      aria-label="แสดงดาวบนแผนที่"
+                      checked={mapLabels.stars}
+                      onChange={(e) =>
+                        setMapLabels((current) => ({
+                          ...current,
+                          stars: e.target.checked,
+                        }))
+                      }
+                    />
+                    ดาว
+                  </label>
+                </div>
+              )}
               <dl className="stats" aria-label="สรุปผลค้นหา">
                 <div>
                   <dt>ทรัพย์ทั้งหมดในคลัง</dt>
@@ -937,9 +1037,13 @@ function App() {
                     selected={selected}
                     focusSelected={focusSelected}
                     onBackgroundClick={closeDetails}
+                    labelWidth={labelLayout.width}
+                    labelHeight={labelLayout.maxHeight}
                   />
                   <PropertyMarkers
                     pins={pins}
+                    showUnitPrice={mapLabels.unitPrice}
+                    showStars={mapLabels.stars}
                     highlightedPin={highlightedPin}
                     onSelect={({ key, p }) => {
                       setHighlightedPin(key);

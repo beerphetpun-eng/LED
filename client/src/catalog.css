@@ -364,6 +364,23 @@ a {
 .range label {
   font-size: 10px;
 }
+.auction-date-filter {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.auction-date-filter legend {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.auction-date-filter .range {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.auction-date-filter input {
+  min-width: 0;
+}
 .hint {
   font-size: 10px;
   color: #99a08c;
@@ -623,7 +640,7 @@ a {
   color: #8e997e;
   margin-top: 8px;
 }
-.price-marker span {
+.price-marker > span {
   display: block;
   background: #285b42;
   color: white;
@@ -631,12 +648,13 @@ a {
   border-radius: 7px;
   padding: 5px 6px;
   font-size: 11px;
+  line-height: 16px;
   font-weight: 600;
   box-shadow: 0 3px 8px #0003;
   text-align: center;
   white-space: nowrap;
 }
-.price-marker.highlighted span {
+.price-marker.highlighted > span {
   background: #f7cd66;
   border-color: #6a4512;
   color: #352507;
@@ -644,12 +662,12 @@ a {
     0 0 0 2px #fff,
     0 3px 8px #0005;
 }
-.price-marker.approximate span {
+.price-marker.approximate > span {
   background: #fff;
   color: #273b30;
   border: 2px dashed #53665a;
 }
-.price-marker.approximate.highlighted span {
+.price-marker.approximate.highlighted > span {
   border-color: #916014;
   box-shadow:
     0 0 0 2px #f7cd66,
@@ -658,6 +676,44 @@ a {
 .price-marker.approximate small {
   display: block;
   font-size: 10px;
+  line-height: 15px;
+}
+.price-marker .pin-extra {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.price-marker .pin-stars {
+  color: #ffe58a;
+  font-weight: 700;
+}
+.price-marker.approximate .pin-stars,
+.price-marker.highlighted .pin-stars {
+  color: #6a4512;
+}
+.map-label-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.map-label-options label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.map-label-options input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #285b42;
 }
 .results-toolbar {
   display: flex;
