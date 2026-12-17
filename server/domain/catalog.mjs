@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { clean } from "./parsing.mjs";
 import { propertyPricing } from "./pricing.mjs";
+import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
 
 export const emptyUser = () => ({
   bookmarked: false,
@@ -196,6 +197,7 @@ export function filterProperties(items, f = {}) {
     areaMin = numeric("minRai"),
     areaMax = numeric("maxRai"),
     stars = numeric("stars");
+  const unitBounds = unitPriceBounds(f);
   if (stars !== null && (!Number.isInteger(stars) || stars > 5))
     throw Error("ดาวต้องเป็น 0–5");
   if (
@@ -205,7 +207,8 @@ export function filterProperties(items, f = {}) {
     throw Error("ค่าต่ำสุดต้องไม่เกินค่าสูงสุด");
   return items.filter((p) => {
     const u = p.user || emptyUser();
-    const price = (p.pricing || propertyPricing(p)).total;
+    const pricing = p.pricing || propertyPricing(p);
+    const price = pricing.total;
     return (
       (f.showHidden === "true" || !u.hidden) &&
       (!f.q ||
@@ -228,6 +231,7 @@ export function filterProperties(items, f = {}) {
       (!f.type || p.propertyType === f.type) &&
       (min === null || (price !== null && price >= min)) &&
       (max === null || (price !== null && price <= max)) &&
+      matchesUnitPrice({ ...p, pricing }, unitBounds) &&
       (areaMin === null ||
         (p.areaSqWa !== null && p.areaSqWa >= areaMin * 400)) &&
       (areaMax === null ||

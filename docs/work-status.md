@@ -1,8 +1,15 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-11. No active agent task. The table shows the next auction date and whole-baht unit prices rounded upward; no Codex continuation heartbeat is needed.
+Updated 2026-12-17. No active agent task. The property library unit-price filter is deployed and works with the current backend; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Added minimum/maximum unit-price fields to YOUR PROPERTY LIBRARY, inclusive of the displayed whole-baht ceiling, using mortgage-inclusive total and actual fractional area. Land uses baht/square wah; condos use baht/square metre. Blank limits preserve unknown prices; an active bound excludes them. Values persist/clear with the existing browser filters and apply to map, table/cards, counts and JSON export.
+- Extracted pure shared/unit-price calculation/validation/matching rules with TypeScript declarations, reused by both client and backend. Direct API supports the same bounds in the new backend. The client also filters results to keep the feature operational with the previous backend, without restarting source jobs or tunnel.
+- All141 tests, production client build and formatting passed. Desktop1440/mobile390 fixtures cover both updated/legacy HTTP adapters, upward rounding, zero/missing price, condo conversion, reload persistence and clearing. Four controlled API ranges and invalid/duplicate parameters verified. Actual catalog1185 records yields242 matches for10,000–20,000; table and JSON export match an independent calculation. Notes, pricing, areas, parcels and LandsMaps quota timestamps match the private before snapshot. No browser errors/overflow. Report: server/data/unit-price-filter-verification.json.
+- Deployment limitation: standard-user termination did not reload the S4U backend; native taskkill confirmed Access is denied, and the tool's automatic approval policy rejected elevated reload with blocked by policy. No alternative elevation was attempted. Existing backend PID7464/tunnel remained active, with cooldown preserved. The current UI works through shared client filtering; direct API unit-price filtering/capability becomes active on the next normal backend start. Do not claim the currently running API filters these parameters.
+
+## Next auction and whole-baht unit prices (2026-12-11)
 
 - Replaced วันประมูลแรก with วันประมูลถัดไป. It selects the earliest valid remaining date including today in Bangkok, handles unsorted/mixed Buddhist/Gregorian schedules, rejects impossible calendar dates and shows a dash for elapsed/empty schedules. Sorting uses the actual next ISO day with unknowns last in both directions. The case/visibility/deed columns retain their position after it.
 - Unit prices display whole baht rounded upward (10,000.01 becomes10,001), preserving actual fractional area, carried mortgage totals, condo square-metre conversion and the precise quotient for sorting. Stored source/user data are unchanged.

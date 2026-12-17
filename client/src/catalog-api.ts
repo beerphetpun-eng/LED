@@ -1,4 +1,6 @@
 import type { Parcel, Property } from "./catalog-types";
+import { isCondo } from "../../shared/unit-price.mjs";
+export { pricePerArea } from "../../shared/unit-price.mjs";
 
 export async function api<T>(
   url: string,
@@ -24,27 +26,6 @@ export const money = (v: number | null) =>
     ? "ไม่ระบุ"
     : new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 }).format(v);
 const areaNumber = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
-const isCondo = (property: Property) =>
-  property.areaUnit === "sqm" || /ห้องชุด|คอนโด/.test(property.propertyType);
-
-export function pricePerArea(property: Property) {
-  const condo = isCondo(property);
-  const unit = condo ? "ตรม" : "ตรว";
-  const area = (property.areaSqWa ?? 0) * (condo ? 4 : 1);
-  const total = property.pricing.total;
-  const value =
-    total !== null &&
-    Number.isFinite(total) &&
-    total >= 0 &&
-    Number.isFinite(area) &&
-    area > 0
-      ? total / area
-      : null;
-  return {
-    value: value !== null && Number.isFinite(value) ? value : null,
-    unit,
-  };
-}
 
 type LocatedParcel = Parcel & { latitude: number; longitude: number };
 

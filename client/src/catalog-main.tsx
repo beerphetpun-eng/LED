@@ -31,6 +31,7 @@ import type {
   DetailAction,
 } from "./catalog-types";
 import { api, mapParcels, money, time } from "./catalog-api";
+import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
 import { approximateLocation, mapLocationLabel } from "./approximate-location";
 import { PropertyMarkers, type PropertyPin } from "./PropertyMarkers";
 import { SyncPanel } from "./SyncPanel";
@@ -157,12 +158,18 @@ function App() {
   };
   async function loadLibrary() {
     const request = ++requestNumber.current;
+    const unitBounds = unitPriceBounds(filtersRef.current);
     const q = new URLSearchParams(
       Object.entries(filtersRef.current).filter(([, v]) => v !== ""),
     );
     const l = await api<Library>("/properties?" + q);
     if (request === requestNumber.current) {
-      setLibrary(l);
+      setLibrary({
+        ...l,
+        items: l.items.filter((property) =>
+          matchesUnitPrice(property, unitBounds),
+        ),
+      });
       setLoading(false);
     }
   }
@@ -706,6 +713,35 @@ function App() {
             </div>
             <small className="hint">
               สูงสุดในฐานข้อมูล ฿ {money(library.facets.maxPrice)}
+            </small>
+            <div className="range">
+              <label>
+                ราคาต่อหน่วยต่ำสุด
+                <input
+                  aria-label="ราคาต่อหน่วยต่ำสุด"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={filters.minUnitPrice || ""}
+                  placeholder="0"
+                  onChange={(e) => filter("minUnitPrice", e.target.value)}
+                />
+              </label>
+              <label>
+                ราคาต่อหน่วยสูงสุด
+                <input
+                  aria-label="ราคาต่อหน่วยสูงสุด"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={filters.maxUnitPrice || ""}
+                  placeholder="ไม่จำกัด"
+                  onChange={(e) => filter("maxUnitPrice", e.target.value)}
+                />
+              </label>
+            </div>
+            <small className="hint">
+              ราคาปัดขึ้นตามตาราง · ที่ดิน บาท/ตรว · ห้องชุด บาท/ตรม
             </small>
             <div className="range">
               <label>

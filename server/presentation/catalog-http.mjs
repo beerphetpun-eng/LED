@@ -41,6 +41,7 @@ export function createCatalogHttp({
   });
   app.get("/api/health", async (req, res) => {
     const capabilities = {
+      unitPriceFilter: true,
       facebookAlbumCoverage: true,
       facebookPublicExactDates: true,
       facebookAuctionSchedule: true,
