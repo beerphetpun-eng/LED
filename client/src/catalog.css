@@ -673,17 +673,13 @@ a {
     0 0 0 2px #f7cd66,
     0 3px 8px #0005;
 }
-.price-marker.approximate small {
+.price-marker.approximate > span > small:not(.pin-extra) {
   display: block;
   font-size: 10px;
   line-height: 15px;
 }
 .price-marker .pin-extra {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 2px;
+  display: inline;
   font-size: 10px;
   line-height: 16px;
   font-weight: 500;

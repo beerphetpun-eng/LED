@@ -16,11 +16,9 @@ const approximateHeight = 45;
 const gap = 6;
 
 export function mapLabelLayout(showUnitPrice: boolean, showStars: boolean) {
-  const extraHeight = showUnitPrice || showStars ? 18 : 0;
   return {
-    width: showUnitPrice ? (showStars ? 176 : 148) : 116,
-    extraHeight,
-    maxHeight: approximateHeight + extraHeight,
+    width: 116 + (showUnitPrice ? 76 : 0) + (showStars ? 36 : 0),
+    maxHeight: approximateHeight,
   };
 }
 
@@ -29,7 +27,6 @@ function placePins(
   pins: PropertyPin[],
   zoom: number,
   labelWidth: number,
-  extraHeight: number,
 ) {
   const occupied: L.Bounds[] = [];
   const positions = new Map<string, L.LatLng>();
@@ -45,7 +42,7 @@ function placePins(
   for (const pin of sorted) {
     const base = L.latLng(pin.v.latitude, pin.v.longitude);
     const origin = map.project(base, zoom);
-    const height = (pin.area ? approximateHeight : exactHeight) + extraHeight;
+    const height = pin.area ? approximateHeight : exactHeight;
     const boundsAt = (point: L.Point) =>
       L.bounds(
         [point.x - labelWidth / 2 - gap / 2, point.y - height - gap / 2],
@@ -109,19 +106,16 @@ export function PropertyMarkers({
 }) {
   const [zoom, setZoom] = useState<number>();
   const map = useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const { width: labelWidth, extraHeight } = mapLabelLayout(
-    showUnitPrice,
-    showStars,
-  );
+  const { width: labelWidth } = mapLabelLayout(showUnitPrice, showStars);
   const positions = useMemo(
-    () => placePins(map, pins, zoom ?? map.getZoom(), labelWidth, extraHeight),
-    [map, pins, zoom, labelWidth, extraHeight],
+    () => placePins(map, pins, zoom ?? map.getZoom(), labelWidth),
+    [map, pins, zoom, labelWidth],
   );
   return pins
     .map((pin) => {
       const { p, key, area } = pin;
       const highlighted = highlightedPin === key;
-      const height = (area ? approximateHeight : exactHeight) + extraHeight;
+      const height = area ? approximateHeight : exactHeight;
       const label = document.createElement("span");
       label.textContent = mapPinLabel(p);
       if (showUnitPrice || showStars) {
@@ -134,16 +128,19 @@ export function PropertyMarkers({
           price.textContent =
             value === null
               ? `—/${unit}`
-              : `฿${money(Math.ceil(value))}/${unit}`;
-          price.title = `ราคาต่อหน่วย ${price.textContent}`;
-          extra.append(price);
+              : `${money(Math.ceil(value / 1000))}k/${unit}`;
+          price.title =
+            value === null
+              ? "ไม่ระบุราคาต่อหน่วย"
+              : `ราคาต่อหน่วย ${money(Math.ceil(value))}/${unit}`;
+          extra.append(document.createTextNode(" | "), price);
         }
         if (showStars) {
           const stars = document.createElement("span");
           stars.className = "pin-stars";
-          stars.textContent = `${p.user.stars} ${p.user.stars ? "★" : "☆"}`;
+          stars.textContent = `${p.user.stars}${p.user.stars ? "★" : "☆"}`;
           stars.title = `คะแนน ${p.user.stars} จาก 5 ดาว`;
-          extra.append(stars);
+          extra.append(document.createTextNode(" | "), stars);
         }
         label.append(extra);
       }

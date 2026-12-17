@@ -1,8 +1,14 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-17. No active agent task. Next-auction date ranges and optional map unit-price/star labels are deployed and work with the current backend; no Codex continuation heartbeat is needed.
+Updated 2026-12-18. No active agent task. Map price/area/unit-price/stars now share one pipe-separated line with compact upward-rounded unit prices; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Replaced the extra marker data row with inline, spaced-pipe-separated price/area/unit-price/stars. Removed the currency symbol from unit price; per the user's subsequent clarification, show whole-thousand upward rounding with k and native suffix (10,000 becomes10k/ตรว,10,001 becomes11k/ตรว; condos use/ตรม). Retained precise whole-baht unit-price hover titles and existing table/filter calculations. Stars now have no internal space (4★,0☆). Existing independent checkbox state and approximate-coordinate warning remain.
+- Marker widths account for each optional field, and pricing data uses the original single-row height (30px verified/45px approximate including its warning). Approximate slot placement and viewport padding use the revised dimensions. No backend/tunnel restart, source request or database update was needed.
+- All145 tests, production client build and formatting passed. Four1440/390px updated/legacy UI fixture runs verify one data baseline, pipe separators, no currency, exact/fractional thousand rounding, sub-thousand/zero/unknown prices, condo suffix, compact stars, geometry, collisions, no overflow, option persistence and selection without popup/auto-zoom. Private report/screenshots: server/data/single-line-markers-verification.json and single-line-markers-\*.
+
+## Auction date range and map label options (2026-12-17)
 
 - Added optional inclusive start/end next-auction date pickers to YOUR PROPERTY LIBRARY. Filters compare the nearest remaining auction in Bangkok, not any later appointment; missing/expired schedules are excluded only with an active bound. Shared/auction-date now supplies date parsing, Bangkok day and matching to client/backend, retaining public domain exports and table selection semantics. Client compatibility keeps the feature operational with the currently running backend, without requesting elevation/restart. New direct API/date-filter capability activates on normal backend startup.
 - Added independent unit-price/star checkboxes beside the list tab, visible only in map mode and persisted separately from display filters. Both default off. A second marker row shows whole-baht ceiling per native area unit and number-first stars (4 ★,0 ☆), following the user's clarification. The original price/area line and approximate-coordinate caption remain. Marker dimensions, viewport padding and approximate-slot placement account for the expanded row; exact coordinates are preserved, with bounded preference for visible approximate slots and collision-free fallback when the viewport is full.
