@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Marker, Polyline, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import { mapPinLabel, money, pricePerArea } from "./catalog-api";
@@ -15,18 +15,106 @@ const exactHeight = 30;
 const approximateHeight = 45;
 const gap = 6;
 
-export function mapLabelLayout(showUnitPrice: boolean, showStars: boolean) {
-  return {
-    width: 116 + (showUnitPrice ? 76 : 0) + (showStars ? 36 : 0),
-    maxHeight: approximateHeight,
-  };
+type Label = {
+  base: string;
+  unitPrice: string | null;
+  unitTitle: string;
+  stars: string | null;
+  width: number;
+};
+type LabelLayout = {
+  labels: Map<string, Label>;
+  width: number;
+  maxHeight: number;
+};
+
+export function useMapLabelLayout(
+  pins: PropertyPin[],
+  showUnitPrice: boolean,
+  showStars: boolean,
+): LabelLayout {
+  const [fontVersion, setFontVersion] = useState(0);
+  const cache = useRef(new Map<string, number>());
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (active) {
+        cache.current.clear();
+        setFontVersion((v) => v + 1);
+      }
+    };
+    void document.fonts.ready.then(refresh);
+    document.fonts.addEventListener("loadingdone", refresh);
+    return () => {
+      active = false;
+      document.fonts.removeEventListener("loadingdone", refresh);
+    };
+  }, []);
+  return useMemo(() => {
+    const context = document.createElement("canvas").getContext("2d");
+    // Share the actual label font with CSS, even while the map tab is unmounted.
+    const family = getComputedStyle(document.documentElement)
+      .getPropertyValue("--map-label-font-family")
+      .trim();
+    if (cache.current.size > 8000) cache.current.clear();
+    const measure = (text: string, size: number, weight: number) => {
+      const font = `${weight} ${size}px ${family}`,
+        key = `${font}:${text}`;
+      const saved = cache.current.get(key);
+      if (saved !== undefined) return saved;
+      if (context) context.font = font;
+      const width =
+        context?.measureText(text).width ?? text.length * size * 0.65;
+      cache.current.set(key, width);
+      return width;
+    };
+    const labels = new Map<string, Label>();
+    let width = 0,
+      maxHeight = exactHeight;
+    for (const { p, key, area } of pins) {
+      const base = mapPinLabel(p);
+      let contentWidth = measure(base, 11, 600);
+      let unitPrice: string | null = null,
+        unitTitle = "";
+      if (showUnitPrice) {
+        const { value, unit } = pricePerArea(p);
+        unitPrice =
+          value === null
+            ? `—/${unit}`
+            : value < 1000
+              ? `${money(Math.ceil(value))}/${unit}`
+              : `${money(Math.ceil(value / 1000))}k/${unit}`;
+        unitTitle =
+          value === null
+            ? "ไม่ระบุราคาต่อหน่วย"
+            : `ราคาต่อหน่วย ${money(Math.ceil(value))}/${unit}`;
+        contentWidth += measure(` | ${unitPrice}`, 10, 500);
+      }
+      const stars = showStars
+        ? `${p.user.stars}${p.user.stars ? "★" : "☆"}`
+        : null;
+      if (stars !== null)
+        contentWidth += measure(" | ", 10, 500) + measure(stars, 10, 700);
+      if (area)
+        contentWidth = Math.max(
+          contentWidth,
+          measure("พิกัดโดยประมาณ", 10, 600),
+        );
+      // Four-pixel side padding plus two-pixel borders, matching catalog.css.
+      const labelWidth = Math.ceil(contentWidth) + 12;
+      labels.set(key, { base, unitPrice, unitTitle, stars, width: labelWidth });
+      width = Math.max(width, labelWidth);
+      maxHeight = Math.max(maxHeight, area ? approximateHeight : exactHeight);
+    }
+    return { labels, width, maxHeight };
+  }, [pins, showUnitPrice, showStars, fontVersion]);
 }
 
 function placePins(
   map: L.Map,
   pins: PropertyPin[],
   zoom: number,
-  labelWidth: number,
+  labels: Map<string, Label>,
 ) {
   const occupied: L.Bounds[] = [];
   const positions = new Map<string, L.LatLng>();
@@ -40,6 +128,7 @@ function placePins(
     (a, b) => Number(!!a.area) - Number(!!b.area) || a.key.localeCompare(b.key),
   );
   for (const pin of sorted) {
+    const labelWidth = labels.get(pin.key)!.width;
     const base = L.latLng(pin.v.latitude, pin.v.longitude);
     const origin = map.project(base, zoom);
     const height = pin.area ? approximateHeight : exactHeight;
@@ -94,51 +183,43 @@ function placePins(
 export function PropertyMarkers({
   pins,
   highlightedPin,
-  showUnitPrice,
-  showStars,
+  layout,
   onSelect,
 }: {
   pins: PropertyPin[];
   highlightedPin: string | null;
-  showUnitPrice: boolean;
-  showStars: boolean;
+  layout: LabelLayout;
   onSelect: (pin: PropertyPin) => void;
 }) {
   const [zoom, setZoom] = useState<number>();
   const map = useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const { width: labelWidth } = mapLabelLayout(showUnitPrice, showStars);
   const positions = useMemo(
-    () => placePins(map, pins, zoom ?? map.getZoom(), labelWidth),
-    [map, pins, zoom, labelWidth],
+    () => placePins(map, pins, zoom ?? map.getZoom(), layout.labels),
+    [map, pins, zoom, layout.labels],
   );
   return pins
     .map((pin) => {
       const { p, key, area } = pin;
       const highlighted = highlightedPin === key;
+      const content = layout.labels.get(key)!;
+      const labelWidth = content.width;
       const height = area ? approximateHeight : exactHeight;
       const label = document.createElement("span");
-      label.textContent = mapPinLabel(p);
-      if (showUnitPrice || showStars) {
+      label.textContent = content.base;
+      if (content.unitPrice !== null || content.stars !== null) {
         const extra = document.createElement("small");
         extra.className = "pin-extra";
-        if (showUnitPrice) {
-          const { value, unit } = pricePerArea(p);
+        if (content.unitPrice !== null) {
           const price = document.createElement("span");
           price.className = "pin-unit-price";
-          price.textContent =
-            value === null
-              ? `—/${unit}`
-              : `${money(Math.ceil(value / 1000))}k/${unit}`;
-          price.title =
-            value === null
-              ? "ไม่ระบุราคาต่อหน่วย"
-              : `ราคาต่อหน่วย ${money(Math.ceil(value))}/${unit}`;
+          price.textContent = content.unitPrice;
+          price.title = content.unitTitle;
           extra.append(document.createTextNode(" | "), price);
         }
-        if (showStars) {
+        if (content.stars !== null) {
           const stars = document.createElement("span");
           stars.className = "pin-stars";
-          stars.textContent = `${p.user.stars}${p.user.stars ? "★" : "☆"}`;
+          stars.textContent = content.stars;
           stars.title = `คะแนน ${p.user.stars} จาก 5 ดาว`;
           extra.append(document.createTextNode(" | "), stars);
         }

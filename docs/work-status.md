@@ -1,8 +1,15 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-18. No active agent task. Map price/area/unit-price/stars now share one pipe-separated line with compact upward-rounded unit prices; no Codex continuation heartbeat is needed.
+Updated 2026-12-18. No active agent task. Map frames now fit individual text and sub-thousand unit prices display in full; no Codex continuation heartbeat is needed.
 
 ## Latest completed task
+
+- Replaced fixed marker widths with per-record measured text widths, accounting for the actual Leaflet marker font, inline font sizes/weights and the approximate caption. The CSS font is shared explicitly with the measurer so sizing also works while the map is unmounted. Four-pixel side padding plus two-pixel borders leave only a small, measured margin. Font readiness/loading triggers cache invalidation; measurement caching is bounded. Marker anchors/collision boxes use each width and viewport fitting uses the maximum.
+- Per the user's clarification, unit prices below1000 now display the full whole-baht ceiling without k (750/ตรว,0/ตรว); values from1000 retain upward-thousand k formatting and native area suffix. Pipe-separated single-row data, compact stars, precise hover titles and table/filter calculations are preserved.
+- All145 tests, production build and formatting passed. Four1440/390px updated/legacy fixture runs verify different content-sized frames, actual DOM text margins of10–16px total including borders, no clipping, below-thousand/zero/unknown prices, condo units, option persistence, date/unit filtering, approximate collision avoidance and selection without popup/auto-zoom. Screenshot review confirms tight borders on both desktop and mobile. Private report/screenshots: server/data/fitted-map-labels-verification.json and fitted-markers-\*.
+- Frontend-only deployment; no database writes, source searches, backend restart or tunnel changes. No continuation heartbeat was needed.
+
+## Single-line compact map labels (2026-12-18)
 
 - Replaced the extra marker data row with inline, spaced-pipe-separated price/area/unit-price/stars. Removed the currency symbol from unit price; per the user's subsequent clarification, show whole-thousand upward rounding with k and native suffix (10,000 becomes10k/ตรว,10,001 becomes11k/ตรว; condos use/ตรม). Retained precise whole-baht unit-price hover titles and existing table/filter calculations. Stars now have no internal space (4★,0☆). Existing independent checkbox state and approximate-coordinate warning remain.
 - Marker widths account for each optional field, and pricing data uses the original single-row height (30px verified/45px approximate including its warning). Approximate slot placement and viewport padding use the revised dimensions. No backend/tunnel restart, source request or database update was needed.

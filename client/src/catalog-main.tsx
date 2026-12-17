@@ -40,7 +40,7 @@ import {
 import { approximateLocation, mapLocationLabel } from "./approximate-location";
 import {
   PropertyMarkers,
-  mapLabelLayout,
+  useMapLabelLayout,
   type PropertyPin,
 } from "./PropertyMarkers";
 import { SyncPanel } from "./SyncPanel";
@@ -399,7 +399,11 @@ function App() {
   const confirmedCount = new Set(confirmedPins.map(({ p }) => p.id)).size;
   const approximateCount = pins.length - confirmedPins.length;
   const pendingLocationCount = library.items.length - confirmedCount;
-  const labelLayout = mapLabelLayout(mapLabels.unitPrice, mapLabels.stars);
+  const labelLayout = useMapLabelLayout(
+    pins,
+    mapLabels.unitPrice,
+    mapLabels.stars,
+  );
   const withoutPinCount = pendingLocationCount - approximateCount;
   const field = (
     label: string,
@@ -1042,8 +1046,7 @@ function App() {
                   />
                   <PropertyMarkers
                     pins={pins}
-                    showUnitPrice={mapLabels.unitPrice}
-                    showStars={mapLabels.stars}
+                    layout={labelLayout}
                     highlightedPin={highlightedPin}
                     onSelect={({ key, p }) => {
                       setHighlightedPin(key);

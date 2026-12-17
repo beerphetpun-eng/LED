@@ -1,5 +1,6 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap");
 :root {
+  --map-label-font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
   font-family: "Noto Sans Thai", system-ui, sans-serif;
   color: #243e33;
   background: #f5f6f0;
@@ -641,12 +642,13 @@ a {
   margin-top: 8px;
 }
 .price-marker > span {
+  font-family: var(--map-label-font-family);
   display: block;
   background: #285b42;
   color: white;
   border: 2px solid white;
   border-radius: 7px;
-  padding: 5px 6px;
+  padding: 5px 4px;
   font-size: 11px;
   line-height: 16px;
   font-weight: 600;
