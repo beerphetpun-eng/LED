@@ -21,6 +21,7 @@ import { createFacebookVerifiedReadings } from "./infrastructure/facebook-verifi
 import { createFacebookRowContexts } from "./infrastructure/facebook-row-context.mjs";
 import { createFacebookMapper } from "./application/facebook-mapper.mjs";
 import { createFacebookWorkflow } from "./application/facebook-workflow.mjs";
+import { createTagService } from "./application/tag-service.mjs";
 const remoteAccess = await readFile(
   new URL("./data/remote-access.json", import.meta.url),
   "utf8",
@@ -119,6 +120,7 @@ const facebook = createFacebookWorkflow({
 });
 await facebook.init();
 const app = createCatalogHttp({
+  tags: createTagService({ repository: db.tagRepository }),
   repository: db,
   sync,
   geography,

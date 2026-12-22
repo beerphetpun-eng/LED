@@ -26,7 +26,7 @@ try {
     )
   ).rows[0];
   await db.pool.query(
-    "TRUNCATE land_radar.jobs,land_radar.bookmarks,land_radar.properties,land_radar.sync_seen,land_radar.state,land_radar.file_gc,land_radar.alerts RESTART IDENTITY",
+    "TRUNCATE land_radar.jobs,land_radar.bookmarks,land_radar.property_tags,land_radar.tags,land_radar.properties,land_radar.sync_seen,land_radar.state,land_radar.file_gc,land_radar.alerts RESTART IDENTITY",
   );
   let images = 0;
   for (const entry of await readdir(directory, { withFileTypes: true }).catch(

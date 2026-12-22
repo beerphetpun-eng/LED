@@ -6,6 +6,8 @@ export type UserNotes = {
   auctionStatus: string;
   protected: boolean;
 };
+export type PropertyTag = { id: string; name: string };
+export type Tag = PropertyTag & { count: number };
 export type DetailAction = "photos" | "deeds";
 export type Parcel = {
   deed: string;
@@ -115,6 +117,7 @@ export type FacebookLibraryData = FacebookLibraryStatus & {
   }[];
 };
 export type Property = {
+  tag?: PropertyTag | null;
   id: string;
   componentKey?: string;
   address?: string;

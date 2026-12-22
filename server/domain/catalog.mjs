@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { clean } from "./parsing.mjs";
 import { propertyPricing } from "./pricing.mjs";
 import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
+import { tagFilters, matchesTag } from "../../shared/tag-filter.mjs";
 import {
   auctionISO,
   bangkokDay,
@@ -187,6 +188,7 @@ export function filterProperties(items, f = {}) {
     areaMax = numeric("maxRai"),
     stars = numeric("stars");
   const unitBounds = unitPriceBounds(f);
+  const tags = tagFilters(f);
   const dateBounds = nextAuctionBounds(f),
     today = bangkokDay();
   if (stars !== null && (!Number.isInteger(stars) || stars > 5))
@@ -224,6 +226,7 @@ export function filterProperties(items, f = {}) {
       (max === null || (price !== null && price <= max)) &&
       matchesUnitPrice({ ...p, pricing }, unitBounds) &&
       matchesNextAuction(p, dateBounds, today) &&
+      matchesTag(p, tags) &&
       (areaMin === null ||
         (p.areaSqWa !== null && p.areaSqWa >= areaMin * 400)) &&
       (areaMax === null ||

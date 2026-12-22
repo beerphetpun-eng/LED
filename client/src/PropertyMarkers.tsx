@@ -21,6 +21,8 @@ type Label = {
   unitTitle: string;
   stars: string | null;
   width: number;
+  height: number;
+  tag: string | null;
 };
 type LabelLayout = {
   labels: Map<string, Label>;
@@ -100,11 +102,27 @@ export function useMapLabelLayout(
           contentWidth,
           measure("พิกัดโดยประมาณ", 10, 600),
         );
+      const tag = p.tag?.name ?? null;
+      if (tag !== null)
+        contentWidth = Math.max(
+          contentWidth,
+          Math.min(measure(tag, 10, 600), 200) + 10,
+        );
       // Four-pixel side padding plus two-pixel borders, matching catalog.css.
       const labelWidth = Math.ceil(contentWidth) + 12;
-      labels.set(key, { base, unitPrice, unitTitle, stars, width: labelWidth });
+      const height =
+        (area ? approximateHeight : exactHeight) + (tag !== null ? 18 : 0);
+      labels.set(key, {
+        base,
+        unitPrice,
+        unitTitle,
+        stars,
+        width: labelWidth,
+        height,
+        tag,
+      });
       width = Math.max(width, labelWidth);
-      maxHeight = Math.max(maxHeight, area ? approximateHeight : exactHeight);
+      maxHeight = Math.max(maxHeight, height);
     }
     return { labels, width, maxHeight };
   }, [pins, showUnitPrice, showStars, fontVersion]);
@@ -131,7 +149,7 @@ function placePins(
     const labelWidth = labels.get(pin.key)!.width;
     const base = L.latLng(pin.v.latitude, pin.v.longitude);
     const origin = map.project(base, zoom);
-    const height = pin.area ? approximateHeight : exactHeight;
+    const height = labels.get(pin.key)!.height;
     const boundsAt = (point: L.Point) =>
       L.bounds(
         [point.x - labelWidth / 2 - gap / 2, point.y - height - gap / 2],
@@ -203,8 +221,8 @@ export function PropertyMarkers({
       const highlighted = highlightedPin === key;
       const content = layout.labels.get(key)!;
       const labelWidth = content.width;
-      const height = area ? approximateHeight : exactHeight;
       const label = document.createElement("span");
+      const height = content.height;
       label.textContent = content.base;
       if (content.unitPrice !== null || content.stars !== null) {
         const extra = document.createElement("small");
@@ -224,6 +242,13 @@ export function PropertyMarkers({
           extra.append(document.createTextNode(" | "), stars);
         }
         label.append(extra);
+      }
+      if (content.tag !== null) {
+        const tag = document.createElement("span");
+        tag.className = "pin-tag";
+        tag.textContent = content.tag;
+        tag.title = `แท็ก: ${content.tag}`;
+        label.append(tag);
       }
       if (area) {
         const caption = document.createElement("small");

@@ -19,6 +19,7 @@ import {
   PanelLeftOpen,
   ArrowDownToLine,
   Settings as SettingsIcon,
+  Tags,
 } from "lucide-react";
 import type {
   Property,
@@ -29,9 +30,14 @@ import type {
   UserNotes,
   CaseBox,
   DetailAction,
+  Tag,
+  PropertyTag,
 } from "./catalog-types";
 import { api, mapParcels, money, time } from "./catalog-api";
 import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
+import { tagFilters, matchesTag } from "../../shared/tag-filter.mjs";
+import { TagManager } from "./TagManager";
+import { TagFilter } from "./TagFilter";
 import {
   bangkokDay,
   matchesNextAuction,
@@ -113,6 +119,9 @@ function App() {
   const [library, setLibrary] = useState<Library>(emptyLibrary),
     [sync, setSync] = useState<SyncResponse | null>(null),
     [geography, setGeography] = useState<Province[]>([]),
+    [tags, setTags] = useState<Tag[]>([]),
+    [tagsReady, setTagsReady] = useState(false),
+    [tagLoadError, setTagLoadError] = useState(""),
     [tab, setTab] = useState("explore"),
     [syncTab, setSyncTab] = useState("settings"),
     [error, setError] = useState(""),
@@ -161,6 +170,8 @@ function App() {
     }),
     [loading, setLoading] = useState(true);
   const filtersRef = useRef(filters),
+    tagRequest = useRef(0),
+    tagWriteVersion = useRef(0),
     requestNumber = useRef(0),
     selectionRequest = useRef(0),
     activeDetailRequest = useRef<DetailAction | null>(null),
@@ -187,6 +198,7 @@ function App() {
     const request = ++requestNumber.current;
     const unitBounds = unitPriceBounds(filtersRef.current);
     const dateBounds = nextAuctionBounds(filtersRef.current);
+    const tagSelection = tagFilters(filtersRef.current);
     const q = new URLSearchParams(
       Object.entries(filtersRef.current).filter(([, v]) => v !== ""),
     );
@@ -198,11 +210,88 @@ function App() {
         items: l.items.filter(
           (property) =>
             matchesUnitPrice(property, unitBounds) &&
-            matchesNextAuction(property, dateBounds, reference),
+            matchesNextAuction(property, dateBounds, reference) &&
+            matchesTag(property, tagSelection),
         ),
       });
       setLoading(false);
     }
+  }
+  async function loadTags() {
+    const request = ++tagRequest.current;
+    try {
+      const data = await api<{ items: Tag[] }>("/tags");
+      if (request !== tagRequest.current) return;
+      setTags(data.items);
+      setTagsReady(true);
+      setTagLoadError("");
+      const valid = new Set(data.items.map((tag) => tag.id));
+      setFilters((current) => {
+        try {
+          const selection = tagFilters(current);
+          const includeTags = selection.include
+              .filter((id) => valid.has(id))
+              .join(","),
+            excludeTags = selection.exclude
+              .filter((id) => valid.has(id))
+              .join(",");
+          return includeTags === (current.includeTags || "") &&
+            excludeTags === (current.excludeTags || "")
+            ? current
+            : { ...current, includeTags, excludeTags };
+        } catch {
+          return current;
+        }
+      });
+    } catch (e) {
+      if (request === tagRequest.current) {
+        setTagsReady(false);
+        setTagLoadError(
+          (e as Error).message === "ไม่พบ API"
+            ? "ต้องเริ่ม Land Radar เวอร์ชันใหม่เพื่อเปิดใช้ระบบแท็ก"
+            : (e as Error).message,
+        );
+      }
+      throw e;
+    }
+  }
+  async function createTag(name: string) {
+    await api("/tags", "POST", { name });
+    await loadTags();
+  }
+  async function deleteTag(id: string) {
+    await api(`/tags/${id}`, "DELETE");
+    tagWriteVersion.current++;
+    setSelected((current) =>
+      current?.tag?.id === id ? { ...current, tag: null } : current,
+    );
+    setLibrary((current) => ({
+      ...current,
+      items: current.items.map((p) =>
+        p.tag?.id === id ? { ...p, tag: null } : p,
+      ),
+    }));
+    await loadTags();
+  }
+  async function saveTag(id: string, tagId: string | null) {
+    const result = await api<{ tag: PropertyTag | null }>(
+      `/properties/${id}/tag`,
+      "PUT",
+      { tagId },
+    );
+    tagWriteVersion.current++;
+    setSelected((current) =>
+      current?.id === id ? { ...current, tag: result.tag } : current,
+    );
+    setLibrary((current) => ({
+      ...current,
+      items: current.items.map((p) =>
+        p.id === id ? { ...p, tag: result.tag } : p,
+      ),
+    }));
+    void Promise.all([loadLibrary(), loadTags()]).catch((e) =>
+      setError(e.message),
+    );
   }
   async function loadSync() {
     const s = await api<SyncResponse>("/sync");
@@ -220,6 +309,7 @@ function App() {
     }
   }
   useEffect(() => {
+    void loadTags().catch(() => {});
     act("กำลังเชื่อมต่อ", async () => {
       const [g] = await Promise.all([
         api<{ provinces: Province[] }>("/geography"),
@@ -235,19 +325,29 @@ function App() {
       polling = true;
       void loadSync()
         .then(async (s) => {
+          if (n % 3 === 0) void loadTags().catch(() => {});
           if (++n % 3 === 0 || !s.runtime.running) {
             await loadLibrary();
             const id = selectedId.current;
             if (id) {
               const version = userWriteVersion.current;
+              const tagVersion = tagWriteVersion.current;
               const p = await api<Property>("/properties/" + id);
               if (selectedId.current === id)
                 setSelected((current) =>
                   current?.id !== id
                     ? current
-                    : version === userWriteVersion.current
-                      ? p
-                      : { ...p, user: current.user },
+                    : {
+                        ...p,
+                        user:
+                          version === userWriteVersion.current
+                            ? p.user
+                            : current.user,
+                        tag:
+                          tagVersion === tagWriteVersion.current
+                            ? p.tag
+                            : current.tag,
+                      },
                 );
             }
           }
@@ -454,6 +554,18 @@ function App() {
             <span className="menu-label">สำรวจทรัพย์</span>
           </button>
           <button
+            aria-label="จัดการแท็ก"
+            title="จัดการแท็ก"
+            className={tab === "tags" ? "active" : ""}
+            onClick={() => {
+              closeDetails();
+              setTab("tags");
+            }}
+          >
+            <Tags size={16} />
+            <span className="menu-label">แท็ก</span>
+          </button>
+          <button
             aria-label="ตั้งค่าซิงค์"
             title="ตั้งค่าซิงค์"
             className={tab === "sync" ? "active" : ""}
@@ -488,7 +600,16 @@ function App() {
           {sync ? "PostgreSQL · ในเครื่อง" : "กำลังเชื่อมต่อ"}
         </span>
       </header>
-      {tab === "sync" ? (
+      {tab === "tags" ? (
+        <TagManager
+          tags={tags}
+          ready={tagsReady}
+          loadError={tagLoadError}
+          onReload={loadTags}
+          onCreate={createTag}
+          onDelete={deleteTag}
+        />
+      ) : tab === "sync" ? (
         <main className="sync-page">
           <div
             className="result-tabs sync-tabs"
@@ -730,6 +851,19 @@ function App() {
             {field("จังหวัด", "province", library.facets.provinces)}
             {field("อำเภอ", "district", library.facets.districts)}
             {field("ประเภททรัพย์", "type", library.facets.types)}
+            {tagsReady && tags.length > 0 && (
+              <TagFilter
+                tags={tags}
+                filters={filters}
+                onChange={(include, exclude) =>
+                  setFilters((current) => ({
+                    ...current,
+                    includeTags: include.join(","),
+                    excludeTags: exclude.join(","),
+                  }))
+                }
+              />
+            )}
             <div className="range">
               <label>
                 ราคารวมต่ำสุด
@@ -1021,6 +1155,8 @@ function App() {
                   {full ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
                 </button>
                 <MapContainer
+                  // Navigation can remove the map before a zoom transition ends.
+                  zoomAnimation={false}
                   center={[18.7883, 98.9853]}
                   zoom={10}
                   zoomControl={true}
@@ -1167,6 +1303,13 @@ function App() {
           property={selected}
           onClose={closeDetails}
           onSave={(patch) => saveUser(selected.id, patch)}
+          tags={tags}
+          tagsReady={tagsReady}
+          onTag={(tagId) => saveTag(selected.id, tagId)}
+          onManageTags={() => {
+            closeDetails();
+            setTab("tags");
+          }}
           detailAction={detailAction}
           onRefreshDeeds={() => refreshDeeds(selected.id)}
           onRefreshPhotos={() => refreshPhotos(selected.id)}

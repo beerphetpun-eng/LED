@@ -16,6 +16,7 @@ import type {
   DetailAction,
   Property,
   UserNotes,
+  Tag,
 } from "./catalog-types";
 import { EvidenceImage } from "./EvidenceImage";
 import { mapParcels, money, time, today, auctionDay } from "./catalog-api";
@@ -82,6 +83,10 @@ export function PropertyDetails({
   onRefreshDeeds,
   onRefreshPhotos,
   onImage,
+  tags,
+  tagsReady,
+  onTag,
+  onManageTags,
 }: {
   property: Property;
   onClose: () => void;
@@ -94,6 +99,10 @@ export function PropertyDetails({
     complete: boolean;
   }>;
   onImage: (url: string, caseBoxes?: CaseBox[]) => void;
+  tags: Tag[];
+  tagsReady: boolean;
+  onTag: (id: string | null) => Promise<void>;
+  onManageTags: () => void;
 }) {
   const [pendingPreferences, setPendingPreferences] = useState<Partial<
       Omit<UserNotes, "comment">
@@ -112,7 +121,21 @@ export function PropertyDetails({
     [photoMessage, setPhotoMessage] = useState<{
       text: string;
       warning: boolean;
-    } | null>(null);
+    } | null>(null),
+    [tagBusy, setTagBusy] = useState(false),
+    [tagError, setTagError] = useState("");
+  async function saveTag(id: string | null) {
+    if (tagBusy) return;
+    setTagBusy(true);
+    setTagError("");
+    try {
+      await onTag(id);
+    } catch (e) {
+      setTagError((e as Error).message);
+    } finally {
+      setTagBusy(false);
+    }
+  }
   const user = { ...p.user, ...pendingPreferences };
   const comment = commentDraft ?? p.user.comment;
   const photoBusy = detailAction === "photos";
@@ -346,6 +369,57 @@ export function PropertyDetails({
                   ? "กำลังบันทึก…"
                   : preferenceMessage?.text || "บันทึกอัตโนมัติเมื่อเปลี่ยน"}
               </small>
+            </section>
+            <section className="property-tag" aria-label="แท็กทรัพย์">
+              <label>
+                แท็กทรัพย์
+                <div className="property-tag-select">
+                  <select
+                    aria-label="เลือกแท็กทรัพย์"
+                    value={p.tag?.id || ""}
+                    disabled={!tagsReady || tagBusy}
+                    onChange={(e) => void saveTag(e.target.value || null)}
+                  >
+                    <option value="">ไม่ติดแท็ก</option>
+                    {p.tag && !tags.some((tag) => tag.id === p.tag?.id) && (
+                      <option value={p.tag.id}>{p.tag.name}</option>
+                    )}
+                    {tags.map((tag) => (
+                      <option key={tag.id} value={tag.id}>
+                        {tag.name}
+                      </option>
+                    ))}
+                  </select>
+                  {p.tag && (
+                    <button
+                      aria-label="ถอดแท็กทรัพย์"
+                      title="ถอดแท็ก"
+                      disabled={!tagsReady || tagBusy}
+                      onClick={() => void saveTag(null)}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              </label>
+              <small className="muted" role="status">
+                {tagBusy
+                  ? "กำลังบันทึกแท็ก…"
+                  : "เลือกได้หนึ่งแท็ก · บันทึกทันที"}
+              </small>
+              {tagError && (
+                <small className="inline-error" role="alert">
+                  {tagError}
+                </small>
+              )}
+              {!tagsReady && (
+                <small className="inline-error">
+                  ระบบแท็กยังไม่พร้อม ต้องเริ่ม Land Radar เวอร์ชันใหม่
+                </small>
+              )}
+              <button className="tag-manage-link" onClick={onManageTags}>
+                จัดการแท็ก
+              </button>
             </section>
             <section className="property-comment" aria-label="คอมเมนต์">
               <label>
