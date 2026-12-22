@@ -262,6 +262,7 @@ function App() {
   async function deleteTag(id: string) {
     await api(`/tags/${id}`, "DELETE");
     tagWriteVersion.current++;
+    requestNumber.current++;
     setSelected((current) =>
       current?.tag?.id === id ? { ...current, tag: null } : current,
     );
