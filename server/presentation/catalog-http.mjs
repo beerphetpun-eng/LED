@@ -2,12 +2,14 @@ import express from "express";
 import path from "node:path";
 import { createRemoteAccess, restrictHost } from "./remote-access.mjs";
 import { auctionISO } from "../domain/catalog.mjs";
+import { TagError } from "../domain/tags.mjs";
 export function createCatalogHttp({
   repository: db,
   sync,
   geography,
   facebook,
   caseReview,
+  tags,
   root,
   evidencePath,
   remoteAccess,
@@ -43,6 +45,7 @@ export function createCatalogHttp({
     const capabilities = {
       unitPriceFilter: true,
       nextAuctionFilter: true,
+      propertyTags: Boolean(tags),
       facebookAlbumCoverage: true,
       facebookPublicExactDates: true,
       facebookAuctionSchedule: true,
@@ -105,6 +108,41 @@ export function createCatalogHttp({
   app.get("/api/properties", async (req, res) =>
     res.json(await db.queryProperties(req.query)),
   );
+  const tagAction = (action) => async (req, res, next) => {
+    if (!tags)
+      return res.status(503).json({ error: "ระบบแท็กยังไม่พร้อมใช้งาน" });
+    try {
+      await action(req, res);
+    } catch (error) {
+      if (error instanceof TagError)
+        return res
+          .status(
+            error.code === "not_found"
+              ? 404
+              : error.code === "duplicate"
+                ? 409
+                : 400,
+          )
+          .json({ error: error.message });
+      next(error);
+    }
+  };
+  app.get(
+    "/api/tags",
+    tagAction(async (_req, res) => res.json({ items: await tags.list() })),
+  );
+  app.post(
+    "/api/tags",
+    tagAction(async (req, res) =>
+      res.status(201).json(await tags.create(req.body)),
+    ),
+  );
+  app.delete(
+    "/api/tags/:tagId",
+    tagAction(async (req, res) =>
+      res.json(await tags.remove(req.params.tagId)),
+    ),
+  );
   app.param("propertyId", (req, res, next, id) =>
     /^[a-f0-9]{32}$/.test(id)
       ? next()
@@ -116,6 +154,12 @@ export function createCatalogHttp({
       ? res.json(await propertyDetails(p))
       : res.status(404).json({ error: "ไม่พบทรัพย์ อาจหมดอายุและถูกลบแล้ว" });
   });
+  app.put(
+    "/api/properties/:propertyId/tag",
+    tagAction(async (req, res) =>
+      res.json(await tags.assign(req.params.propertyId, req.body)),
+    ),
+  );
   app.patch("/api/properties/:propertyId/user", async (req, res) =>
     res.json(await db.updateUser(req.params.propertyId, req.body)),
   );

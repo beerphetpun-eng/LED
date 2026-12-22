@@ -1,5 +1,6 @@
 import pg from "pg";
 import { readFile } from "node:fs/promises";
+import { createTagRepository } from "./tag-repository.mjs";
 import {
   combinedAuctionDates,
   mergeComponents,
@@ -46,6 +47,7 @@ export const pool = new pg.Pool({
 pool.on("error", (error) => {
   console.error("Idle PostgreSQL connection failed:", error);
 });
+export const tagRepository = createTagRepository(pool);
 export async function init() {
   await pool.query(`CREATE SCHEMA IF NOT EXISTS land_radar;
 CREATE TABLE IF NOT EXISTS land_radar.bookmarks(id uuid PRIMARY KEY,data jsonb NOT NULL);
@@ -61,6 +63,7 @@ ALTER TABLE land_radar.alerts ADD COLUMN IF NOT EXISTS retry_count integer;
 ALTER TABLE land_radar.alerts ADD COLUMN IF NOT EXISTS checked_at timestamptz;
 ALTER TABLE land_radar.alerts ADD COLUMN IF NOT EXISTS recovered_at timestamptz;
 UPDATE land_radar.jobs SET data=jsonb_set(jsonb_set(data,'{status}','"interrupted"'),'{message}','"โปรแกรมปิดระหว่างทำงาน กรุณาเริ่มดึงใหม่ ข้อมูลที่บันทึกแล้วเปิดดูได้"') WHERE data->>'status' IN ('queued','searching','extracting','geocoding');`);
+  await tagRepository.init();
   await migratePricing();
 }
 export async function migratePricing() {
@@ -374,13 +377,14 @@ function hydrate(row) {
     ...withPricing(row.source),
     auctionDates: combinedAuctionDates(row.source),
     user: { ...emptyUser(), ...row.user_data },
+    tag: row.tag_id ? { id: row.tag_id, name: row.tag_name } : null,
     firstSeen: row.first_seen,
     lastSeen: row.last_seen,
     syncCount: row.sync_count,
   };
 }
 const propertySelect =
-  "SELECT p.*,s.first_seen,s.last_seen,s.sync_count FROM land_radar.properties p LEFT JOIN land_radar.sync_seen s ON s.id=p.id";
+  "SELECT p.*,s.first_seen,s.last_seen,s.sync_count,t.id AS tag_id,t.name AS tag_name FROM land_radar.properties p LEFT JOIN land_radar.sync_seen s ON s.id=p.id LEFT JOIN land_radar.property_tags pt ON pt.property_id=p.id LEFT JOIN land_radar.tags t ON t.id=pt.tag_id";
 export async function getProperty(id) {
   const row = (await pool.query(propertySelect + " WHERE p.id=$1", [id]))
     .rows[0];
