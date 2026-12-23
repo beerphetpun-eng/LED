@@ -22,6 +22,9 @@ import { createFacebookRowContexts } from "./infrastructure/facebook-row-context
 import { createFacebookMapper } from "./application/facebook-mapper.mjs";
 import { createFacebookWorkflow } from "./application/facebook-workflow.mjs";
 import { createTagService } from "./application/tag-service.mjs";
+import { randomUUID } from "node:crypto";
+import { createMaintenanceService } from "./application/maintenance-service.mjs";
+import { loadManagementToken } from "./infrastructure/management-token.mjs";
 const remoteAccess = await readFile(
   new URL("./data/remote-access.json", import.meta.url),
   "utf8",
@@ -119,7 +122,34 @@ const facebook = createFacebookWorkflow({
   files: createEvidenceStore(evidencePath),
 });
 await facebook.init();
+const managementToken = await loadManagementToken(
+  new URL("./data/management-token", import.meta.url),
+).catch((error) => {
+  console.error("Local management unavailable:", error.message);
+  return null;
+});
+const maintenance = createMaintenanceService({
+  instanceId: randomUUID(),
+  supported: () => Boolean(process.connected && process.send),
+  inspect: async () =>
+    [
+      sync.busy ? "ซิงค์/รีเฟรชทรัพย์" : null,
+      (await facebook.status()).running ? "Facebook" : null,
+    ].filter(Boolean),
+  restart: async () => {
+    console.error("Local management: graceful restart requested.");
+    try {
+      await stop(true);
+    } catch (error) {
+      console.error("Restart cleanup failed:", error.message);
+      process.exit(75);
+    }
+  },
+});
 const app = createCatalogHttp({
+  management: managementToken
+    ? { service: maintenance, token: managementToken }
+    : null,
   tags: createTagService({ repository: db.tagRepository }),
   repository: db,
   sync,
@@ -156,21 +186,28 @@ const server = app.listen(5080, "127.0.0.1", (error) => {
     );
 });
 let stopping = false;
-async function stop() {
+async function stop(restarting = false) {
   if (stopping) return;
   stopping = true;
-  server.close();
+  sync.pauseSchedule();
+  facebook.pauseSchedule();
+  if (restarting) {
+    await maintenance.drainWrites();
+    await Promise.all([sync.wait(), facebook.wait()]);
+  }
+  const drained = new Promise((resolve) => server.close(resolve));
   await Promise.all([
     sync.stop(),
     browser.close(),
     facebook.stopIndex(),
     facebookCases.stop(),
   ]);
+  await drained;
   await db.close();
-  process.exit();
+  process.exit(restarting ? 75 : 0);
 }
-process.on("SIGINT", stop);
-process.on("SIGTERM", stop);
+process.on("SIGINT", () => void stop());
+process.on("SIGTERM", () => void stop());
 if (process.send)
   process.on("message", (message) => {
     if (message === "shutdown") void stop();

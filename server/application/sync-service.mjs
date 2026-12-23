@@ -31,6 +31,7 @@ export function createSyncService({
     running = false,
     controller,
     timer,
+    schedulingPaused = false,
     stopping = false,
     ticking = false,
     savingSettings = false,
@@ -334,6 +335,9 @@ export function createSyncService({
     get running() {
       return running;
     },
+    get busy() {
+      return running || ticking || savingSettings || Boolean(manualRefresh);
+    },
     status: () => ({ ...state, running }),
     async refreshDeeds(id) {
       return refreshManually(async (signal) => {
@@ -599,12 +603,26 @@ export function createSyncService({
       controller?.abort();
     },
     async tick() {
-      if (stopping || ticking || running || savingSettings || manualRefresh)
+      if (
+        stopping ||
+        schedulingPaused ||
+        ticking ||
+        running ||
+        savingSettings ||
+        manualRefresh
+      )
         return;
       ticking = true;
       try {
         const s = await db.getSettings();
-        if (stopping || running || savingSettings || manualRefresh) return;
+        if (
+          stopping ||
+          schedulingPaused ||
+          running ||
+          savingSettings ||
+          manualRefresh
+        )
+          return;
         const now = clock().getTime();
         const due = (at) => !at || Date.parse(at) <= now;
         if (s.enabled && due(state.nextRunAt)) await service.start(false, true);
@@ -622,9 +640,25 @@ export function createSyncService({
     },
     schedule() {
       if (timer || stopping) return;
+      schedulingPaused = false;
       timer = setInterval(() => void service.tick(), 60000);
       timer.unref();
       void service.tick();
+    },
+    pauseSchedule() {
+      schedulingPaused = true;
+      clearInterval(timer);
+      timer = undefined;
+    },
+    async wait() {
+      while (service.busy) {
+        await Promise.all([
+          service.task?.catch(() => {}),
+          manualRefresh?.task.catch(() => {}),
+        ]);
+        if (service.busy)
+          await new Promise((resolve) => setTimeout(resolve, 25));
+      }
     },
     async stop() {
       stopping = true;

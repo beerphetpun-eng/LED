@@ -118,6 +118,48 @@ async function waitFor(s, status) {
   throw Error("did not enter " + status);
 }
 
+test("maintenance pauses scheduled starts and drains source work without aborting it or clearing quota state", async () => {
+  const f = setup();
+  let release, signal;
+  const cooldown = "2026-11-12T17:02:00.000Z";
+  f.states.sync_runtime = {
+    geoRetryAt: cooldown,
+    lastQuotaAt: "2026-11-12T12:00:00.000Z",
+  };
+  const extract = f.options.source.extract;
+  f.options.source.extract = async (...args) => {
+    if (!release) {
+      signal = args[1];
+      await new Promise((resolve) => {
+        release = resolve;
+      });
+    }
+    return extract(...args);
+  };
+  await f.service.init();
+  await f.service.start();
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  f.service.pauseSchedule();
+  let drained = false;
+  const wait = f.service.wait().then(() => {
+    drained = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drained, false);
+  assert.equal(signal.aborted, false);
+  release();
+  await wait;
+  assert.equal(f.service.busy, false);
+  assert.equal(signal.aborted, false);
+  assert.equal(f.records.size, 1);
+  assert.equal(f.states.sync_runtime.geoRetryAt, cooldown);
+  const before = structuredClone(f.states),
+    cleanups = f.cleanups;
+  await f.service.tick();
+  assert.deepEqual(f.states, before);
+  assert.equal(f.cleanups, cleanups);
+});
+
 test("saving expiry policy preserves sync scopes and schedules without starting collection", async () => {
   const t = setup();
   t.states.sync_runtime = { nextRunAt: "2026-11-27T12:00:00Z" };
