@@ -269,10 +269,98 @@ export async function readFacebookPermalink(page, url) {
   );
 }
 
+export async function readFacebookPreviewPhotos(page) {
+  const links = await page
+    .locator('a[href*="/photo"]')
+    .evaluateAll((anchors) => anchors.map((anchor) => anchor.href));
+  return [
+    ...new Set(
+      links.flatMap((link) => {
+        const url = new URL(link);
+        return /^https:\/\/(?:web\.|www\.)?facebook\.com$/.test(url.origin) &&
+          /^\/photo\/?$/.test(url.pathname) &&
+          /^\d+$/.test(url.searchParams.get("fbid") || "") &&
+          /^pb\.\d+\.-2207520000$/.test(url.searchParams.get("set") || "")
+          ? [
+              `${url.origin}/photo/?fbid=${url.searchParams.get("fbid")}&set=${url.searchParams.get("set")}`,
+            ]
+          : [];
+      }),
+    ),
+  ];
+}
+
+export async function readFacebookPhotoParent(page, preview) {
+  if (!URL.canParse(preview)) return null;
+  const seed = new URL(preview),
+    current = new URL(page.url());
+  const photoId = seed.searchParams.get("fbid"),
+    owner = /^pb\.(\d+)\.-2207520000$/.exec(
+      seed.searchParams.get("set") || "",
+    )?.[1];
+  if (
+    !owner ||
+    !/^https:\/\/(?:web\.|www\.)?facebook\.com$/.test(seed.origin) ||
+    !/^\/photo\/?$/.test(seed.pathname) ||
+    !/^\d+$/.test(photoId || "") ||
+    !/^https:\/\/(?:web\.|www\.)?facebook\.com$/.test(current.origin) ||
+    !/^\/photo\/?$/.test(current.pathname) ||
+    current.searchParams.get("fbid") !== photoId
+  )
+    return null;
+  const links = await page
+    .locator('script[type="application/json"]')
+    .evaluateAll(
+      (scripts, { photoId, owner }) => {
+        const links = new Set();
+        const walk = (value) => {
+          if (!value || typeof value !== "object") return;
+          // Bind the parent to this exact observed photo and its public owner.
+          // creation_story is the individual photo, not the containing album.
+          if (
+            value.id === photoId &&
+            value.owner?.id === owner &&
+            /^\d+$/.test(value.container_story?.post_id || "") &&
+            typeof value.container_story?.url === "string"
+          )
+            links.add(value.container_story.url);
+          for (const child of Object.values(value))
+            if (child && typeof child === "object") walk(child);
+        };
+        for (const script of scripts) {
+          try {
+            walk(JSON.parse(script.textContent));
+          } catch {
+            /* Unrelated/incomplete public data. */
+          }
+        }
+        return [...links];
+      },
+      { photoId, owner },
+    );
+  return links.find((link) => postUrl.test(link)) || null;
+}
+
+async function settledFacebookPermalink(page, url) {
+  let post;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    post = await readFacebookPermalink(page, url);
+    if (post?.photoCountVerified && !truncatedCaption.test(post.text)) break;
+    if (attempt < 3) await page.waitForTimeout(500);
+  }
+  return post;
+}
+
 function rememberPosts(found, posts) {
   for (const post of posts) {
     if (!postUrl.test(post.url)) continue;
     const previous = found.get(post.url);
+    const verified = post.photoCountVerified ?? previous?.photoCountVerified;
+    const expected = post.photoCountVerified
+      ? post.expectedPhotos
+      : previous?.photoCountVerified
+        ? previous.expectedPhotos
+        : (post.expectedPhotos ?? previous?.expectedPhotos);
     found.set(post.url, {
       ...previous,
       ...post,
@@ -281,6 +369,8 @@ function rememberPosts(found, posts) {
           ? previous.text
           : post.text,
       publishedOn: post.publishedOn || previous?.publishedOn || null,
+      ...(verified !== undefined && { photoCountVerified: verified }),
+      ...(expected !== undefined && { expectedPhotos: expected }),
       photoUrls: [
         ...new Set([...(previous?.photoUrls || []), ...(post.photoUrls || [])]),
       ],
@@ -360,6 +450,7 @@ export function createFacebookSource(
     readCatalog = async () => ({ dates: [], legacy: [] }),
     launchBrowser = () => chromium.launch({ headless: true }),
     downloadAlbum = downloadFacebookAlbum,
+    clock = () => new Date(),
   },
 ) {
   let task,
@@ -375,11 +466,19 @@ export function createFacebookSource(
   };
 
   async function syncLibrary(force, requestedDate = null) {
+    const requestedDates =
+      requestedDate === null
+        ? null
+        : new Set(
+            Array.isArray(requestedDate) ? requestedDate : [requestedDate],
+          );
+    const singleDate =
+      requestedDates?.size === 1 ? [...requestedDates][0] : null;
     const index = await postIndex.read();
     if (
       !force &&
       index.albums &&
-      Date.now() - Date.parse(index.checkedAt) < 6 * 3600000
+      clock().getTime() - Date.parse(index.checkedAt) < 6 * 3600000
     )
       return;
     const { dates, legacy } = await readCatalog();
@@ -392,6 +491,7 @@ export function createFacebookSource(
       (index.albums || []).map((album) => [album.albumKey, album]),
     );
     const found = new Map();
+    let previewPhotos = [];
     const warnings = [];
     const discovery = index.discovery || {};
     const save = (checkedAt = index.checkedAt) =>
@@ -405,7 +505,7 @@ export function createFacebookSource(
     try {
       progress = {
         message: "กำลังอ่านฟีด Facebook",
-        targetDate: requestedDate,
+        targetDate: singleDate,
       };
       browser = await launchBrowser();
       const context = await browser.newContext(feedOptions);
@@ -416,6 +516,7 @@ export function createFacebookSource(
           timeout: 30000,
         });
         await dismiss(page);
+        previewPhotos = await readFacebookPreviewPhotos(page);
         await page
           .locator('a[href*="/ledcm2/posts/"]')
           .first()
@@ -429,28 +530,78 @@ export function createFacebookSource(
           "อ่านฟีด Facebook สาธารณะไม่ได้ จะลองเปิดอัลบั้มจากลิงก์ที่เคยพบ",
         );
       }
+      // The sidebar is hydrated after the first feed links. Re-read it after
+      // collection, with a bounded wait when those previews have not appeared.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        previewPhotos = [
+          ...new Set([
+            ...previewPhotos,
+            ...(await readFacebookPreviewPhotos(page)),
+          ]),
+        ];
+        if (previewPhotos.length) break;
+        if (attempt < 2) await page.waitForTimeout(500);
+      }
 
-      const today = bangkokDay();
-      const recentPast = [
+      const today = bangkokDay(clock());
+      const targetDates = [
         ...new Set(
           dates
             .map(auctionISO)
             .filter(
-              (date) =>
-                date &&
-                date < today &&
-                (!requestedDate || date === requestedDate),
+              (date) => date && (!requestedDates || requestedDates.has(date)),
             ),
         ),
       ];
-      const covered = new Set(
-        selectFacebookPosts(
-          [...albums.values(), ...references.values(), ...found.values()],
-          dates,
-          today,
-        ).map((post) => post.match.date),
-      );
-      const missingDates = recentPast.filter((date) => !covered.has(date));
+      const coverage = () =>
+        new Set(
+          selectFacebookPosts(
+            [...albums.values(), ...references.values(), ...found.values()],
+            dates,
+            today,
+          ).map((post) => post.match.date),
+        );
+      // Public feeds may omit a newly posted album while the Photos preview
+      // already contains it. Follow observed preview photos to their own
+      // container_story URL, then verify the caption/date on that public post.
+      if (targetDates.some((date) => !coverage().has(date))) {
+        const parents = new Set();
+        for (const preview of previewPhotos.slice(0, 8)) {
+          if (stopping) break;
+          progress = {
+            message: "กำลังค้นโพสต์จากรูปตัวอย่างสาธารณะ",
+            targetDate: singleDate,
+          };
+          try {
+            await page.goto(preview, {
+              waitUntil: "domcontentloaded",
+              timeout: 12000,
+            });
+            await dismiss(page);
+            let parent;
+            for (let attempt = 0; attempt < 3 && !parent; attempt++) {
+              parent = await readFacebookPhotoParent(page, preview);
+              if (!parent && attempt < 2) await page.waitForTimeout(500);
+            }
+            if (!parent || parents.has(parent)) continue;
+            parents.add(parent);
+            await page.goto(parent, {
+              waitUntil: "domcontentloaded",
+              timeout: 18000,
+            });
+            await dismiss(page);
+            const post = await settledFacebookPermalink(page, parent);
+            if (post) rememberPosts(found, [post]);
+            rememberPosts(found, await readFacebookPosts(page, true));
+          } catch {
+            warnings.push(
+              "เปิดโพสต์จากรูปตัวอย่างบางรายการไม่ได้ ระบบจะลองใหม่ในรอบถัดไป",
+            );
+          }
+        }
+      }
+      const covered = coverage();
+      const missingDates = targetDates.filter((date) => !covered.has(date));
       const visited = new Map(
         missingDates.map((date) => [
           date,
@@ -463,7 +614,7 @@ export function createFacebookSource(
         attempt++
       ) {
         const targetDate = missingDates[attempt % missingDates.length];
-        progress = { message: "กำลังค้นโพสต์ย้อนหลัง", targetDate };
+        progress = { message: "กำลังค้นโพสต์ตามวันประมูล", targetDate };
         const checked = visited.get(targetDate);
         const link = nextFacebookArchiveLink(
           [...references.values(), ...found.values()],
@@ -490,7 +641,7 @@ export function createFacebookSource(
         } finally {
           discovery[targetDate] = {
             visited: [...checked].slice(-250),
-            checkedAt: new Date().toISOString(),
+            checkedAt: clock().toISOString(),
           };
           await save();
         }
@@ -524,7 +675,7 @@ export function createFacebookSource(
         const previewDate = facebookPostDetails(preview)?.date;
         if (previewDate && !selectFacebookPosts([preview], dates, today).length)
           continue;
-        if (requestedDate && previewDate && previewDate !== requestedDate)
+        if (requestedDates && previewDate && !requestedDates.has(previewDate))
           continue;
         progress = {
           message: "กำลังเก็บรูปจากโพสต์",
@@ -560,7 +711,7 @@ export function createFacebookSource(
               .locator('a[href*="/photo"]')
               .first()
               .waitFor({ timeout: 4500 });
-            post = (await readFacebookPermalink(page, url)) || preview;
+            post = (await settledFacebookPermalink(page, url)) || preview;
           } catch {
             warnings.push("เปิดโพสต์บางรายการเพื่อซิงค์รูปไม่ได้");
           }
@@ -573,7 +724,8 @@ export function createFacebookSource(
           continue;
         if (
           !selectFacebookPosts([post], dates, today).length ||
-          (requestedDate && facebookPostDetails(post)?.date !== requestedDate)
+          (requestedDates &&
+            !requestedDates.has(facebookPostDetails(post)?.date))
         )
           continue;
         key = albumIdentity(post);
@@ -654,28 +806,25 @@ export function createFacebookSource(
       }
 
       for (const post of found.values()) {
-        if (
-          !postUrl.test(post.url) ||
-          !post.publishedOn ||
-          references.has(post.url)
-        )
-          continue;
-        references.set(post.url, {
-          url: post.url,
-          publishedOn: post.publishedOn,
-          text: post.text,
-          expectedPhotos: post.expectedPhotos,
-          photoCountVerified: post.photoCountVerified,
-          albumKey: albumIdentity(post),
-        });
+        if (!postUrl.test(post.url) || !post.publishedOn) continue;
+        rememberPosts(references, [
+          {
+            url: post.url,
+            publishedOn: post.publishedOn,
+            text: post.text,
+            expectedPhotos: post.expectedPhotos,
+            photoCountVerified: post.photoCountVerified,
+            albumKey: albumIdentity(post),
+          },
+        ]);
       }
       if (!stopping) {
-        if (requestedDate)
-          discovery[requestedDate] = {
-            ...discovery[requestedDate],
-            checkedAt: new Date().toISOString(),
+        for (const date of requestedDates || [])
+          discovery[date] = {
+            ...discovery[date],
+            checkedAt: clock().toISOString(),
           };
-        await save(requestedDate ? index.checkedAt : new Date().toISOString());
+        await save(requestedDate ? index.checkedAt : clock().toISOString());
         // Index each new shared photo for every property, without waiting for a details view.
         void caseIndex
           ?.rebuild?.([...albums.values()])
@@ -766,6 +915,7 @@ export function createFacebookSource(
     const posts = selectFacebookPosts(
       index.albums || [],
       property.auctionDates || [],
+      bangkokDay(clock()),
     );
     return {
       checkedAt: index.checkedAt,

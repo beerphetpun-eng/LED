@@ -366,7 +366,7 @@ test("database outages preserve server identity and malformed JSON stays out of 
   assert.deepEqual(messages, []);
 });
 
-test("property views use shared Facebook albums and only the library endpoint can sync", async (t) => {
+test("property reads use shared Facebook albums without starting source retrieval", async (t) => {
   const property = { id: "a".repeat(32) };
   let sharedReads = 0,
     refreshes = 0;
@@ -420,6 +420,67 @@ test("property views use shared Facebook albums and only the library endpoint ca
   });
   assert.equal(invalid.status, 400);
   assert.equal(refreshes, 1);
+});
+
+test("explicit property Facebook refresh submits the stored property to the shared workflow with existing write guards", async (t) => {
+  const property = {
+    id: "a".repeat(32),
+    auctionDates: ["24/12/2569", "14/01/2570"],
+  };
+  const calls = [];
+  const app = createCatalogHttp({
+    repository: {
+      getProperty: async (id) => (id === property.id ? property : null),
+      alert: async () => {},
+    },
+    facebook: {
+      startProperty: async (p) => {
+        calls.push(p);
+        return { running: true, targetDates: ["2026-12-24", "2027-01-14"] };
+      },
+    },
+    root: process.cwd(),
+    evidencePath: process.cwd(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/properties/${property.id}/facebook/refresh`;
+  assert.equal((await fetch(url, { method: "POST" })).status, 403);
+  assert.equal(
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { "X-Land-Radar": "1", Origin: "https://evil.example" },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(calls.length, 0);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "X-Land-Radar": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ date: "2020-01-01" }),
+  });
+  assert.equal(response.status, 202);
+  assert.deepEqual((await response.json()).targetDates, [
+    "2026-12-24",
+    "2027-01-14",
+  ]);
+  assert.deepEqual(calls, [property]);
+  assert.equal(
+    (
+      await fetch(url.replace(property.id, "b".repeat(32)), {
+        method: "POST",
+        headers: { "X-Land-Radar": "1" },
+      })
+    ).status,
+    404,
+  );
+  assert.equal(calls.length, 1);
 });
 
 test("the configured remote host requires credentials for the app, data and evidence", async (t) => {

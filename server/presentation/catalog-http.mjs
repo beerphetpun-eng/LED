@@ -46,6 +46,7 @@ export function createCatalogHttp({
       unitPriceFilter: true,
       nextAuctionFilter: true,
       propertyTags: Boolean(tags),
+      facebookPropertySync: Boolean(facebook?.startProperty),
       facebookAlbumCoverage: true,
       facebookPublicExactDates: true,
       facebookAuctionSchedule: true,
@@ -175,6 +176,14 @@ export function createCatalogHttp({
     const p = await db.getProperty(req.params.propertyId);
     if (!p) throw Error("ไม่พบทรัพย์");
     res.json(await propertyDetails(p));
+  });
+  app.post("/api/properties/:propertyId/facebook/refresh", async (req, res) => {
+    const property = await db.getProperty(req.params.propertyId);
+    if (!property)
+      return res
+        .status(404)
+        .json({ error: "ไม่พบทรัพย์ อาจหมดอายุและถูกลบแล้ว" });
+    res.status(202).json(await facebook.startProperty(property));
   });
   app.get("/api/facebook/library", async (_req, res) =>
     res.json(await facebook.library()),

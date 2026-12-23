@@ -119,6 +119,64 @@ test("mapping one catalog day performs no Facebook network calls and includes hi
   assert.ok(f.states.get("facebook_workflow").mapping["2026-11-05"].checkedAt);
   await assert.rejects(workflow.map("2026-11-06"), /ไม่พบวัน/);
 });
+
+test("property-triggered sync uses one shared source session for all its valid unique dates and maps every related property", async () => {
+  const f = fixture();
+  const property = {
+    ...f.properties[0],
+    auctionDates: ["12/11/2569", "05/11/2569", "5/11/2569", "invalid"],
+  };
+  f.properties[0] = property;
+  f.properties.push(
+    { id: "same-day", auctionDates: ["05/11/2569"], user: { hidden: true } },
+    { id: "second-day", auctionDates: ["12/11/2569"] },
+    { id: "outside", auctionDates: ["19/11/2569"] },
+  );
+  const original = structuredClone(f.properties);
+  const workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  const receipt = await workflow.startProperty(property);
+  assert.equal(receipt.running, true);
+  assert.deepEqual(receipt.targetDates, ["2026-11-05", "2026-11-12"]);
+  await workflow.wait();
+  assert.deepEqual(f.calls.fetch, [["2026-11-05", "2026-11-12"]]);
+  assert.equal(f.calls.map.length, 2);
+  assert.deepEqual(
+    f.calls.map
+      .map((call) => call.properties.map((p) => p.id).join(","))
+      .sort(),
+    ["one,same-day", "one,second-day"],
+  );
+  assert.deepEqual(f.properties, original);
+  assert.ok(f.states.get("facebook_workflow").mapping["2026-11-05"].checkedAt);
+  assert.ok(f.states.get("facebook_workflow").mapping["2026-11-12"].checkedAt);
+  assert.equal(
+    f.states.get("facebook_workflow").mapping["2026-11-19"],
+    undefined,
+  );
+  assert.deepEqual((await workflow.status()).targetDates, []);
+});
+
+test("property sync rejects an empty schedule and an overlapping job instead of claiming an unrelated job covers the request", async () => {
+  const f = fixture();
+  let release;
+  f.source.refresh = async () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  const workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  await assert.rejects(
+    workflow.startProperty({ auctionDates: ["invalid"] }),
+    /ไม่พบวัน/,
+  );
+  await workflow.startProperty(f.properties[0]);
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(workflow.startProperty(f.properties[0]), /กำลังทำงาน/);
+  release();
+  await workflow.wait();
+  assert.equal(f.calls.map.length, 1);
+});
 test("daily scheduling persists Bangkok days and repairs only missing stages across restart", async () => {
   const f = fixture(),
     workflow = createFacebookWorkflow(f.options);
