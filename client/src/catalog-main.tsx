@@ -30,6 +30,7 @@ import type {
   UserNotes,
   CaseBox,
   DetailAction,
+  FacebookLibraryStatus,
   Tag,
   PropertyTag,
 } from "./catalog-types";
@@ -175,6 +176,7 @@ function App() {
     requestNumber = useRef(0),
     selectionRequest = useRef(0),
     activeDetailRequest = useRef<DetailAction | null>(null),
+    facebookRequest = useRef(false),
     userWriteVersion = useRef(0),
     selectedId = useRef<string | null>(null);
   filtersRef.current = filters;
@@ -300,12 +302,39 @@ function App() {
     return s;
   }
   async function refreshFacebookLibrary(date?: string) {
-    if (facebookRefreshing || sync?.facebookLibrary?.running) return;
+    if (facebookRequest.current || sync?.facebookLibrary?.running) return;
+    facebookRequest.current = true;
     setFacebookRefreshing(true);
     try {
-      await api("/facebook/library/refresh", "POST", date ? { date } : {});
+      const receipt = await api<FacebookLibraryStatus>(
+        "/facebook/library/refresh",
+        "POST",
+        date ? { date } : {},
+      );
+      setSync((current) =>
+        current ? { ...current, facebookLibrary: receipt } : current,
+      );
       await loadSync();
     } finally {
+      facebookRequest.current = false;
+      setFacebookRefreshing(false);
+    }
+  }
+  async function refreshPropertyFacebook(id: string) {
+    if (facebookRequest.current || sync?.facebookLibrary?.running) return;
+    facebookRequest.current = true;
+    setFacebookRefreshing(true);
+    try {
+      const receipt = await api<FacebookLibraryStatus>(
+        `/properties/${id}/facebook/refresh`,
+        "POST",
+      );
+      setSync((current) =>
+        current ? { ...current, facebookLibrary: receipt } : current,
+      );
+      await loadSync();
+    } finally {
+      facebookRequest.current = false;
       setFacebookRefreshing(false);
     }
   }
@@ -1314,6 +1343,9 @@ function App() {
           detailAction={detailAction}
           onRefreshDeeds={() => refreshDeeds(selected.id)}
           onRefreshPhotos={() => refreshPhotos(selected.id)}
+          facebookStatus={sync?.facebookLibrary || null}
+          facebookStarting={facebookRefreshing}
+          onFacebookSync={() => refreshPropertyFacebook(selected.id)}
           onImage={(url, caseBoxes) => setImage({ url, caseBoxes })}
         />
       )}

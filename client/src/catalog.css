@@ -800,6 +800,16 @@ a {
   text-decoration: underline;
   font-size: 12px;
 }
+.facebook-detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.facebook-detail-heading h3 {
+  margin-block: 0;
+}
 .tag-filter {
   border: 0;
   padding: 0;

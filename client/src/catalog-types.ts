@@ -79,6 +79,7 @@ export type FacebookLibraryStatus = {
   progress?: { message: string; targetDate: string | null } | null;
   activePhase?: string | null;
   activeDate?: string | null;
+  targetDates?: string[];
   lastDailyAt?: string | null;
   nextDailyAt?: string | null;
   lastError?: string | null;

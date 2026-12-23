@@ -80,6 +80,7 @@ export function createFacebookWorkflow({
       progress: currentProgress,
       activePhase: progress?.phase || null,
       activeDate: currentProgress?.targetDate || null,
+      targetDates: state.activeJob?.dates || [],
       lastDailyAt: state.lastDailyAt || null,
       nextDailyAt: new Date(next).toISOString(),
       lastError: state.lastError,
@@ -135,10 +136,11 @@ export function createFacebookWorkflow({
       };
     await save();
   }
-  async function perform(action, date) {
+  async function perform(action, dates) {
+    const date = dates?.length === 1 ? dates[0] : null;
     state.lastError = null;
     state.retryAt = null;
-    state.activeJob = { action, date, startedAt: clock().toISOString() };
+    state.activeJob = { action, date, dates, startedAt: clock().toISOString() };
     await save();
     progress = {
       phase: "cleanup",
@@ -161,7 +163,8 @@ export function createFacebookWorkflow({
             ? "กำลังดึงรูปเฉพาะวันประมูลนี้"
             : "กำลังเติมรูป Facebook ที่ยังขาด",
         };
-        await source.refresh(true, date);
+        // One source session shares discovery/photos across the selected days.
+        await source.refresh(true, dates?.length > 1 ? dates : date);
         await cleanup();
       }
     }
@@ -175,7 +178,7 @@ export function createFacebookWorkflow({
         properties.flatMap((property) =>
           (property.auctionDates || [])
             .map(auctionISO)
-            .filter((value) => value && (!date || value === date)),
+            .filter((value) => value && (!dates || dates.includes(value))),
         ),
       ),
     ];
@@ -239,19 +242,28 @@ export function createFacebookWorkflow({
       await save();
     }
   }
-  async function start(action = "photos", date = null) {
+  async function start(action = "photos", dates = null, rejectBusy = false) {
     if (stopping) throw Error("โปรแกรมกำลังปิด");
-    if (date) {
+    if (dates) {
+      const properties = await catalog();
       if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        !(await catalog()).some((property) =>
-          (property.auctionDates || []).some((raw) => auctionISO(raw) === date),
+        !dates.length ||
+        dates.some(
+          (date) =>
+            !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            !properties.some((property) =>
+              (property.auctionDates || []).some(
+                (raw) => auctionISO(raw) === date,
+              ),
+            ),
         )
       )
         throw Error("ไม่พบวันประมูลนี้ในทรัพย์ปัจจุบัน");
     }
+    if (task && rejectBusy)
+      throw Error("มีงาน Facebook กำลังทำงาน กรุณารอจนเสร็จก่อนซิงค์อีกครั้ง");
     if (!task) {
-      task = perform(action, date)
+      task = perform(action, dates)
         .catch(async (error) => {
           if (stopping) return;
           state.lastError = String(error.message).split("\n")[0];
@@ -316,8 +328,18 @@ export function createFacebookWorkflow({
     init,
     status,
     library,
-    start: (date) => start("photos", date),
-    map: (date) => start("mapping", date),
+    start: (date) => start("photos", date ? [date] : null),
+    map: (date) => start("mapping", date ? [date] : null),
+    startProperty: (property) =>
+      start(
+        "photos",
+        [
+          ...new Set(
+            (property.auctionDates || []).map(auctionISO).filter(Boolean),
+          ),
+        ].sort(),
+        true,
+      ),
     forProperty: (property) => source.forProperty(property),
     tick,
     scheduleIndex,

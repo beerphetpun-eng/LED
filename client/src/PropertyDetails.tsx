@@ -17,6 +17,7 @@ import type {
   Property,
   UserNotes,
   Tag,
+  FacebookLibraryStatus,
 } from "./catalog-types";
 import { EvidenceImage } from "./EvidenceImage";
 import { mapParcels, money, time, today, auctionDay } from "./catalog-api";
@@ -87,6 +88,9 @@ export function PropertyDetails({
   tagsReady,
   onTag,
   onManageTags,
+  facebookStatus,
+  facebookStarting,
+  onFacebookSync,
 }: {
   property: Property;
   onClose: () => void;
@@ -103,6 +107,9 @@ export function PropertyDetails({
   tagsReady: boolean;
   onTag: (id: string | null) => Promise<void>;
   onManageTags: () => void;
+  facebookStatus: FacebookLibraryStatus | null;
+  facebookStarting: boolean;
+  onFacebookSync: () => Promise<void>;
 }) {
   const [pendingPreferences, setPendingPreferences] = useState<Partial<
       Omit<UserNotes, "comment">
@@ -123,7 +130,18 @@ export function PropertyDetails({
       warning: boolean;
     } | null>(null),
     [tagBusy, setTagBusy] = useState(false),
-    [tagError, setTagError] = useState("");
+    [tagError, setTagError] = useState(""),
+    [facebookError, setFacebookError] = useState("");
+  const facebookBusy = facebookStarting || Boolean(facebookStatus?.running);
+  async function syncFacebook() {
+    if (facebookBusy) return;
+    setFacebookError("");
+    try {
+      await onFacebookSync();
+    } catch (error) {
+      setFacebookError((error as Error).message);
+    }
+  }
   async function saveTag(id: string | null) {
     if (tagBusy) return;
     setTagBusy(true);
@@ -643,7 +661,36 @@ export function PropertyDetails({
               </div>
             ))}
             <section className="facebook">
-              <h3>ประกาศและผลการขายจาก Facebook</h3>
+              <div className="facebook-detail-heading">
+                <h3>ประกาศและผลการขายจาก Facebook</h3>
+                <button
+                  disabled={facebookBusy || !p.auctionDates?.length}
+                  aria-busy={facebookBusy}
+                  onClick={() => void syncFacebook()}
+                >
+                  {facebookBusy ? (
+                    <LoaderCircle size={16} className="action-spinner" />
+                  ) : (
+                    <RefreshCw size={16} />
+                  )}
+                  {facebookBusy ? "กำลังซิงค์ Facebook…" : "ดึงข้อมูล Facebook"}
+                </button>
+              </div>
+              <p className="small muted">
+                ดึงโพสต์และรูปครบทุกวันประมูลของทรัพย์นี้
+                แล้วจับคู่ให้ทรัพย์ทั้งหมดที่ใช้วันเดียวกัน
+              </p>
+              {facebookBusy && (
+                <p className="small" role="status">
+                  {facebookStatus?.progress?.message ||
+                    "กำลังเริ่มซิงค์โพสต์และจับคู่ทรัพย์ที่เกี่ยวข้อง…"}
+                </p>
+              )}
+              {(facebookError || facebookStatus?.lastError) && (
+                <p role="alert" className="inline-error">
+                  {facebookError || facebookStatus?.lastError}
+                </p>
+              )}
               {p.facebook?.checkedAt && (
                 <p className="small muted">
                   คลังกลางอัปเดตเมื่อ {time(p.facebook.checkedAt)}
