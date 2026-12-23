@@ -41,12 +41,14 @@ export async function superviseServer(
       return;
     }
 
-    if (performance.now() - startedAt >= 60_000)
+    if (result.code === 75 || performance.now() - startedAt >= 60_000)
       restartDelayMs = initialDelayMs;
     const reason =
       result.error?.message ?? result.exitSignal ?? `exit code ${result.code}`;
     log(
-      `Server stopped unexpectedly (${reason}). Restarting in ${restartDelayMs} ms.` +
+      (result.code === 75
+        ? `Server restart requested. Restarting in ${restartDelayMs} ms.`
+        : `Server stopped unexpectedly (${reason}). Restarting in ${restartDelayMs} ms.`) +
         (stderr.trim() ? `\n${stderr.trimEnd()}` : ""),
     );
     try {

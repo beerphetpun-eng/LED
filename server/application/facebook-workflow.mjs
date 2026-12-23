@@ -15,6 +15,7 @@ export function createFacebookWorkflow({
 }) {
   let task,
     timer,
+    schedulingPaused = false,
     stopping = false;
   let state = { mapping: {}, lastDailyDay: null, lastError: null };
   let progress = null;
@@ -293,6 +294,7 @@ export function createFacebookWorkflow({
   async function tick() {
     if (
       stopping ||
+      schedulingPaused ||
       task ||
       (state.lastDailyDay === bangkokDay(clock()) && !state.retryAt) ||
       (state.retryAt && Date.parse(state.retryAt) > clock().getTime())
@@ -302,6 +304,7 @@ export function createFacebookWorkflow({
   }
   function scheduleIndex() {
     if (timer) return;
+    schedulingPaused = false;
     const check = () => {
       nextCheckAt = clock().getTime() + pollMs;
       return tick();
@@ -343,6 +346,11 @@ export function createFacebookWorkflow({
     forProperty: (property) => source.forProperty(property),
     tick,
     scheduleIndex,
+    pauseSchedule() {
+      schedulingPaused = true;
+      clearInterval(timer);
+      timer = undefined;
+    },
     stopIndex,
     wait: async () => {
       await task;

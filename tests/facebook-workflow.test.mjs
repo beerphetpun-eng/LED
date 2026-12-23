@@ -206,6 +206,38 @@ test("daily scheduling persists Bangkok days and repairs only missing stages acr
   await restarted.wait();
   assert.equal(f.calls.fetch.length, 1);
 });
+
+test("maintenance pauses future daily work and drains an existing shared Facebook job without stopping the source", async () => {
+  const f = fixture();
+  let release,
+    stopped = false;
+  f.source.refresh = async () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  f.source.stopIndex = async () => {
+    stopped = true;
+  };
+  const workflow = createFacebookWorkflow(f.options);
+  await workflow.init();
+  await workflow.start("2026-11-05");
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  workflow.pauseSchedule();
+  let drained = false;
+  const wait = workflow.wait().then(() => {
+    drained = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drained, false);
+  assert.equal(stopped, false);
+  release();
+  await wait;
+  assert.equal(stopped, false);
+  assert.equal(f.calls.map.length, 1);
+  const validated = f.calls.validated;
+  await workflow.tick();
+  assert.equal(f.calls.validated, validated);
+});
 test("jobs are single-flight, errors are visible, and failed daily work resumes after a bounded delay", async () => {
   const f = fixture();
   let release;

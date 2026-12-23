@@ -3,6 +3,7 @@ import path from "node:path";
 import { createRemoteAccess, restrictHost } from "./remote-access.mjs";
 import { auctionISO } from "../domain/catalog.mjs";
 import { TagError } from "../domain/tags.mjs";
+import { attachMaintenanceHttp } from "./maintenance-http.mjs";
 export function createCatalogHttp({
   repository: db,
   sync,
@@ -10,6 +11,7 @@ export function createCatalogHttp({
   facebook,
   caseReview,
   tags,
+  management,
   root,
   evidencePath,
   remoteAccess,
@@ -41,12 +43,14 @@ export function createCatalogHttp({
       return res.status(403).json({ error: "ไม่อนุญาตคำขอข้ามเว็บไซต์" });
     next();
   });
+  if (management) attachMaintenanceHttp(app, management);
   app.get("/api/health", async (req, res) => {
     const capabilities = {
       unitPriceFilter: true,
       nextAuctionFilter: true,
       propertyTags: Boolean(tags),
       facebookPropertySync: Boolean(facebook?.startProperty),
+      gracefulRestart: Boolean(management?.service.supported()),
       facebookAlbumCoverage: true,
       facebookPublicExactDates: true,
       facebookAuctionSchedule: true,
