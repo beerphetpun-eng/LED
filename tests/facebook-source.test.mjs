@@ -134,6 +134,91 @@ test("shared sync fills an album once and two properties read the same files wit
   }
 });
 
+test("an unverified preview cannot overwrite a saved verified album count while new verified metadata can update it", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "led-verified-count-"));
+  const url = "https://web.facebook.com/ledcm2/posts/first";
+  const text = "ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 29 ตุลาคม 2563";
+  try {
+    for (const authoritative of [false, true]) {
+      await writeFile(path.join(directory, "fb-1-count.jpg"), "fixture");
+      let index = {
+        posts: [],
+        albums: [
+          {
+            albumKey: "pcb.900",
+            url,
+            text,
+            publishedOn: "2020-10-29",
+            expectedPhotos: 1,
+            photoCountVerified: true,
+            images: [{ photoId: "1", url: "/evidence/fb-1-count.jpg" }],
+          },
+        ],
+      };
+      let downloads = 0;
+      const source = createFacebookSource(directory, {
+        maxScrolls: 0,
+        clock: () => new Date("2020-10-30T05:00:00Z"),
+        readCatalog: async () => ({
+          dates: ["29/10/2563"],
+          legacy: [],
+          properties: [],
+        }),
+        postIndex: {
+          read: async () => index,
+          write: async (value) => {
+            index = value;
+          },
+        },
+        downloadAlbum: async ({ priorImages, expectedPhotos }) => {
+          downloads++;
+          assert.equal(authoritative, true);
+          assert.equal(expectedPhotos, 2);
+          await writeFile(path.join(directory, "fb-2-count.jpg"), "fixture");
+          return {
+            images: [
+              ...priorImages,
+              { photoId: "2", url: "/evidence/fb-2-count.jpg" },
+            ],
+          };
+        },
+        launchBrowser: async () => {
+          const browser = await chromium.launch();
+          return {
+            close: () => browser.close(),
+            newContext: async (options) => {
+              const context = await browser.newContext(options);
+              await context.route("https://web.facebook.com/**", (route) =>
+                route.fulfill({
+                  contentType: "text/html; charset=utf-8",
+                  body: `<article><div>Thursday 29 October 2020 at 16:40 <a href="${url}">post</a></div><p data-ad-preview="message">${text}</p><a href="https://web.facebook.com/photo/?fbid=1&amp;set=pcb.900">+1</a></article>${authoritative ? `<script type="application/json">${JSON.stringify({ post_id: "900", creation_time: 1603964400, message: { text }, attachments: [{ all_subattachments: { count: 2 } }] })}</script>` : ""}`,
+                }),
+              );
+              return context;
+            },
+          };
+        },
+      });
+      await source.refresh(true, "2020-10-29", "result");
+      assert.equal(index.albums.length, 1);
+      assert.equal(index.albums[0].photoCountVerified, true);
+      assert.equal(index.albums[0].expectedPhotos, authoritative ? 2 : 1);
+      assert.equal(index.albums[0].images.length, authoritative ? 2 : 1);
+      assert.equal(downloads, authoritative ? 1 : 0);
+      assert.equal(
+        index.posts.find((post) => post.url === url).photoCountVerified,
+        true,
+      );
+      assert.equal(
+        index.posts.find((post) => post.url === url).expectedPhotos,
+        authoritative ? 2 : 1,
+      );
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("public feed extraction keeps post text and observed photo links together", async () => {
   const browser = await chromium.launch({ headless: true });
   try {

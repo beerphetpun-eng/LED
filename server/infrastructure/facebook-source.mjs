@@ -789,14 +789,6 @@ export function createFacebookSource(
           continue;
         key = albumIdentity(post);
         known = albums.get(key) || known;
-        references.set(url, {
-          url,
-          text: post.text,
-          publishedOn: post.publishedOn,
-          expectedPhotos: post.expectedPhotos,
-          photoCountVerified: post.photoCountVerified,
-          albumKey: key,
-        });
         if (attempted.has(key)) continue;
         attempted.add(key);
         priorImages = await existingFacebookImages(
@@ -809,13 +801,23 @@ export function createFacebookSource(
         );
         const expectedPhotos = post.photoCountVerified
           ? post.expectedPhotos
-          : Math.max(post.expectedPhotos || 0, known?.expectedPhotos || 0) ||
-            null;
+          : known?.photoCountVerified
+            ? known.expectedPhotos
+            : Math.max(post.expectedPhotos || 0, known?.expectedPhotos || 0) ||
+              null;
         const photoCountVerified = Boolean(
           post.photoCountVerified ||
             (known?.photoCountVerified &&
               expectedPhotos === known.expectedPhotos),
         );
+        references.set(url, {
+          url,
+          text: post.text,
+          publishedOn: post.publishedOn,
+          expectedPhotos,
+          photoCountVerified,
+          albumKey: key,
+        });
         if (
           completeAlbum({
             expectedPhotos,
