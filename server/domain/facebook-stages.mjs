@@ -32,6 +32,14 @@ export function missingFacebookStages(posts, dates, today, kind = null) {
       .map((kind) => ({ date, kind })),
   );
 }
+export function prioritizeFacebookStages(stages, discovery, today) {
+  const checked = ({ date, kind }) =>
+    Date.parse(discovery[date]?.stages?.[kind]?.checkedAt) || 0;
+  const distance = ({ date }) => Math.abs(Date.parse(date) - Date.parse(today));
+  return [...stages].sort(
+    (a, b) => checked(a) - checked(b) || distance(a) - distance(b),
+  );
+}
 export function facebookAlbumComplete(album) {
   return (
     album.photoCountVerified === true &&
