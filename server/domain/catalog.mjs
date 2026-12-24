@@ -295,9 +295,7 @@ export function facebookPublishedDay(label) {
 function facebookPublicationMatches(publishedOn, date, today, kind) {
   if (!date || !publishedOn || publishedOn > today) return false;
   const offset = (Date.parse(publishedOn) - Date.parse(date)) / 86400000;
-  return kind === "result"
-    ? date <= today && offset >= 0
-    : date >= today && offset <= 0;
+  return kind === "result" ? date <= today && offset >= 0 : offset <= 0;
 }
 
 export function facebookPublicationRelevant(publishedOn, auctionDates, today) {
@@ -350,14 +348,7 @@ export function selectFacebookPosts(posts, auctionDates, today = bangkokDay()) {
     const match = matchPost(post, auctionDates, today);
     return match ? [{ ...post, match }] : [];
   });
-  const hasResultToday = matched.some(
-    ({ match }) => match.date === today && match.kind === "result",
-  );
-  return hasResultToday
-    ? matched.filter(
-        ({ match }) => match.date !== today || match.kind === "result",
-      )
-    : matched;
+  return matched;
 }
 
 export function facebookForDisplay(

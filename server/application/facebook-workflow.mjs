@@ -4,6 +4,11 @@ import {
   selectFacebookPosts,
 } from "../domain/catalog.mjs";
 import { facebookLibraryGroups } from "../domain/facebook-library.mjs";
+import {
+  facebookKind,
+  requiredFacebookKinds,
+} from "../domain/facebook-stages.mjs";
+import { FacebookBusyError } from "../domain/errors.mjs";
 
 export function createFacebookWorkflow({
   repository,
@@ -34,6 +39,12 @@ export function createFacebookWorkflow({
       state.lastDailyDay = null;
       state.retryAt = null;
       state.activeJob = null;
+      await save();
+    }
+    if (state.stagePolicy !== 1) {
+      state.stagePolicy = 1;
+      state.lastDailyDay = null;
+      // Preserve any persisted retry delay; the new policy does not evade it.
       await save();
     }
   }
@@ -81,6 +92,7 @@ export function createFacebookWorkflow({
       progress: currentProgress,
       activePhase: progress?.phase || null,
       activeDate: currentProgress?.targetDate || null,
+      activeKind: currentProgress?.targetKind || state.activeJob?.kind || null,
       targetDates: state.activeJob?.dates || [],
       lastDailyAt: state.lastDailyAt || null,
       nextDailyAt: new Date(next).toISOString(),
@@ -137,11 +149,17 @@ export function createFacebookWorkflow({
       };
     await save();
   }
-  async function perform(action, dates) {
+  async function perform(action, dates, kind) {
     const date = dates?.length === 1 ? dates[0] : null;
     state.lastError = null;
     state.retryAt = null;
-    state.activeJob = { action, date, dates, startedAt: clock().toISOString() };
+    state.activeJob = {
+      action,
+      date,
+      dates,
+      kind,
+      startedAt: clock().toISOString(),
+    };
     await save();
     progress = {
       phase: "cleanup",
@@ -165,7 +183,7 @@ export function createFacebookWorkflow({
             : "กำลังเติมรูป Facebook ที่ยังขาด",
         };
         // One source session shares discovery/photos across the selected days.
-        await source.refresh(true, dates?.length > 1 ? dates : date);
+        await source.refresh(true, dates?.length > 1 ? dates : date, kind);
         await cleanup();
       }
     }
@@ -193,41 +211,63 @@ export function createFacebookWorkflow({
     for (const day of days) {
       if (stopping) break;
       const group = groups.find((group) => group.date === day);
-      if (
-        action === "daily" &&
-        group?.mapping.complete &&
-        !group.mapping.pendingPhotos
-      )
-        continue;
       const targets = properties.filter((property) =>
         (property.auctionDates || []).some(
           (value) => auctionISO(value) === day,
         ),
       );
-      const albums = selectFacebookPosts(
+      const dayAlbums = selectFacebookPosts(
         index.albums || [],
         [day.split("-").reverse().join("/")],
         bangkokDay(clock()),
       );
-      progress = {
-        phase: "mapping",
-        targetDate: day,
-        message: "กำลังจับคู่รูปกับทรัพย์ของวันประมูลนี้",
-      };
-      await caseIndex.rebuild(albums);
-      if (stopping) break;
-      await mapper.map({
-        albums,
-        properties: targets,
-        allProperties: properties,
-        allAlbums: selectFacebookPosts(
-          index.albums || [],
-          properties.flatMap((property) => property.auctionDates || []),
-          bangkokDay(clock()),
-        ),
-      });
-      state.mapping[day] = { checkedAt: clock().toISOString() };
-      await save();
+      for (const stageKind of requiredFacebookKinds(
+        day,
+        bangkokDay(clock()),
+        kind,
+      )) {
+        if (stopping) break;
+        const stage = group?.stages.find((stage) => stage.kind === stageKind);
+        if (
+          action === "daily" &&
+          stage?.mapping.complete &&
+          !stage.mapping.pendingPhotos
+        )
+          continue;
+        const albums = dayAlbums.filter(
+          (album) => album.match.kind === stageKind,
+        );
+        progress = {
+          phase: "mapping",
+          targetDate: day,
+          targetKind: stageKind,
+          message:
+            stageKind === "announcement"
+              ? "กำลังจับคู่ชุดประกาศก่อนประมูล"
+              : "กำลังจับคู่ชุดผลประมูล",
+        };
+        await caseIndex.rebuild(albums);
+        if (stopping) break;
+        await mapper.map({
+          albums,
+          properties: targets,
+          allProperties: properties,
+          allAlbums: selectFacebookPosts(
+            index.albums || [],
+            properties.flatMap((property) => property.auctionDates || []),
+            bangkokDay(clock()),
+          ),
+        });
+        state.mapping[day] = {
+          ...state.mapping[day],
+          checkedAt: clock().toISOString(),
+          stages: {
+            ...state.mapping[day]?.stages,
+            [stageKind]: { checkedAt: clock().toISOString() },
+          },
+        };
+        await save();
+      }
     }
     if (action === "daily" && !stopping) {
       state.lastDailyDay = state.cleanupError ? null : bangkokDay(clock());
@@ -243,7 +283,13 @@ export function createFacebookWorkflow({
       await save();
     }
   }
-  async function start(action = "photos", dates = null, rejectBusy = false) {
+  async function start(
+    action = "photos",
+    dates = null,
+    rejectBusy = false,
+    kind = null,
+  ) {
+    kind = facebookKind(kind);
     if (stopping) throw Error("โปรแกรมกำลังปิด");
     if (dates) {
       const properties = await catalog();
@@ -260,11 +306,19 @@ export function createFacebookWorkflow({
         )
       )
         throw Error("ไม่พบวันประมูลนี้ในทรัพย์ปัจจุบัน");
+      if (kind === "result" && dates.some((date) => date > bangkokDay(clock())))
+        throw Error("ยังไม่ถึงวันประมูลสำหรับชุดผลประมูลนี้");
     }
-    if (task && rejectBusy)
-      throw Error("มีงาน Facebook กำลังทำงาน กรุณารอจนเสร็จก่อนซิงค์อีกครั้ง");
+    if (
+      task &&
+      (rejectBusy ||
+        state.activeJob?.action !== action ||
+        state.activeJob?.kind !== kind ||
+        JSON.stringify(state.activeJob?.dates) !== JSON.stringify(dates))
+    )
+      throw new FacebookBusyError();
     if (!task) {
-      task = perform(action, dates)
+      task = perform(action, dates, kind)
         .catch(async (error) => {
           if (stopping) return;
           state.lastError = String(error.message).split("\n")[0];
@@ -331,8 +385,8 @@ export function createFacebookWorkflow({
     init,
     status,
     library,
-    start: (date) => start("photos", date ? [date] : null),
-    map: (date) => start("mapping", date ? [date] : null),
+    start: (date, kind) => start("photos", date ? [date] : null, false, kind),
+    map: (date, kind) => start("mapping", date ? [date] : null, false, kind),
     startProperty: (property) =>
       start(
         "photos",

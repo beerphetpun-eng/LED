@@ -269,8 +269,8 @@ test("Facebook uses the caption date and auction type even when publication is d
       { text: announcement, publishedOn: "2026-11-09" },
       dates,
       "2026-11-11",
-    ),
-    null,
+    )?.kind,
+    "announcement",
   );
   assert.equal(
     matchPost({ text: result, publishedOn: "2026-11-13" }, dates, "2026-11-14")
@@ -347,7 +347,7 @@ test("accepts the 29 October result caption and its same-day publication timesta
   );
 });
 
-test("prefers results on auction day only once posted, and keeps announcements for future rounds", () => {
+test("keeps both announcement and result on auction day plus announcements for future rounds", () => {
   const announcement = {
     text: "ประกาศการขายทอดตลาดทรัพย์ วันที่ 10/11/2569",
     publishedOn: "2026-11-09",
@@ -374,13 +374,14 @@ test("prefers results on auction day only once posted, and keeps announcements f
       "2026-11-10",
     ).map((p) => [p.match.date, p.match.kind]),
     [
+      ["2026-11-10", "announcement"],
       ["2026-11-10", "result"],
       ["2026-11-12", "announcement"],
     ],
   );
 });
 
-test("a previously saved announcement no longer appears after its auction date", () => {
+test("a saved historical announcement remains visible after auction day with its case filtering", () => {
   const archived = {
     posts: [
       {
@@ -392,7 +393,8 @@ test("a previously saved announcement no longer appears after its auction date",
     caseFilter: { status: "matched" },
   };
   const displayed = facebookForDisplay(archived, ["10/11/2568"], "2025-11-11");
-  assert.deepEqual(displayed.posts, []);
-  assert.equal(displayed.caseFilter, undefined);
+  assert.equal(displayed.posts.length, 1);
+  assert.equal(displayed.posts[0].match.kind, "announcement");
+  assert.equal(displayed.caseFilter.status, "matched");
   assert.equal(archived.posts.length, 1);
 });

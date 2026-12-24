@@ -20,6 +20,8 @@ import type {
   FacebookLibraryStatus,
 } from "./catalog-types";
 import { EvidenceImage } from "./EvidenceImage";
+import { FacebookPropertyPhotos } from "./FacebookPropertyPhotos";
+import { facebookDay } from "./facebook-view";
 import { mapParcels, money, time, today, auctionDay } from "./catalog-api";
 import { approximateLocation } from "./approximate-location";
 
@@ -684,6 +686,8 @@ export function PropertyDetails({
                 <p className="small" role="status">
                   {facebookStatus?.progress?.message ||
                     "กำลังเริ่มซิงค์โพสต์และจับคู่ทรัพย์ที่เกี่ยวข้อง…"}
+                  {facebookStatus?.progress?.targetDate &&
+                    ` · ${facebookDay(facebookStatus.progress.targetDate)}`}
                 </p>
               )}
               {(facebookError || facebookStatus?.lastError) && (
@@ -762,59 +766,12 @@ export function PropertyDetails({
                     )}
                 </div>
               )}
-              {facebookPosts.map((post) => (
-                <article className="facebook-post" key={post.url}>
-                  <a href={post.url} target="_blank" rel="noreferrer">
-                    {post.match.kind === "result"
-                      ? "ผลประมูล"
-                      : "ประกาศก่อนประมูล"}
-                    {" · "}วันประมูล {post.match.date}{" "}
-                    <ExternalLink size={13} />
-                  </a>
-                  <p className="small muted">เผยแพร่ {post.publishedOn}</p>
-                  {post.photoCountVerified &&
-                    post.expectedPhotos != null &&
-                    post.downloadedPhotos != null && (
-                      <p className="small muted">
-                        ดึงได้ {post.downloadedPhotos} จาก {post.expectedPhotos}{" "}
-                        รูป
-                      </p>
-                    )}
-                  {!post.photoCountVerified && (
-                    <p className="small muted">
-                      Facebook ยังไม่แสดงจำนวนรูปทั้งหมดของโพสต์นี้
-                    </p>
-                  )}
-                  <details>
-                    <summary>อ่านข้อความโพสต์</summary>
-                    <p>{post.text}</p>
-                  </details>
-                  <div className="facebook-images">
-                    {post.images.map((im) => (
-                      <button
-                        key={im.photoId}
-                        onClick={() => onImage(im.url, im.caseBoxes)}
-                      >
-                        <EvidenceImage
-                          lazy
-                          url={im.url}
-                          boxes={im.caseBoxes}
-                          alt={"ตารางประกาศขายทอดตลาดฉบับเต็ม"}
-                        />
-                        {im.matchProof && (
-                          <span className="facebook-match-proof">
-                            ในภาพ: {im.matchProof.observedCaseNumber} · ลำดับ{" "}
-                            {im.matchProof.sequence} · โจทก์{" "}
-                            {im.matchProof.plaintiff}
-                            <br />
-                            {im.matchProof.reason}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </article>
-              ))}
+              <FacebookPropertyPhotos
+                groups={p.facebook?.dateGroups}
+                fallbackPosts={facebookPosts}
+                caseNumber={p.caseNumber}
+                onImage={onImage}
+              />
             </section>
           </section>
         </div>

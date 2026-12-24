@@ -12,6 +12,12 @@ import {
   facebookAlbumComplete,
 } from "../domain/facebook-library.mjs";
 import {
+  facebookKind,
+  facebookStageKey,
+  missingFacebookStages,
+  facebookPropertyGroups,
+} from "../domain/facebook-stages.mjs";
+import {
   downloadFacebookAlbum,
   existingFacebookImages,
 } from "./facebook-album.mjs";
@@ -465,7 +471,12 @@ export function createFacebookSource(
     acceptDownloads: false,
   };
 
-  async function syncLibrary(force, requestedDate = null) {
+  async function syncLibrary(
+    force,
+    requestedDate = null,
+    requestedKind = null,
+  ) {
+    requestedKind = facebookKind(requestedKind);
     const requestedDates =
       requestedDate === null
         ? null
@@ -553,18 +564,17 @@ export function createFacebookSource(
             ),
         ),
       ];
-      const coverage = () =>
-        new Set(
-          selectFacebookPosts(
-            [...albums.values(), ...references.values(), ...found.values()],
-            dates,
-            today,
-          ).map((post) => post.match.date),
+      const missingStages = () =>
+        missingFacebookStages(
+          [...albums.values(), ...references.values(), ...found.values()],
+          targetDates,
+          today,
+          requestedKind,
         );
       // Public feeds may omit a newly posted album while the Photos preview
       // already contains it. Follow observed preview photos to their own
       // container_story URL, then verify the caption/date on that public post.
-      if (targetDates.some((date) => !coverage().has(date))) {
+      if (missingStages().length) {
         const parents = new Set();
         for (const preview of previewPhotos.slice(0, 8)) {
           if (stopping) break;
@@ -600,33 +610,53 @@ export function createFacebookSource(
           }
         }
       }
-      const covered = coverage();
-      const missingDates = targetDates.filter((date) => !covered.has(date));
+      const missingTargets = missingStages();
       const visited = new Map(
-        missingDates.map((date) => [
-          date,
-          new Set(discovery[date]?.visited || []),
+        missingTargets.map(({ date, kind }) => [
+          facebookStageKey(date, kind),
+          new Set(discovery[date]?.stages?.[kind]?.visited || []),
         ]),
       );
-      for (
-        let attempt = 0;
-        attempt < 12 && missingDates.length && !stopping;
-        attempt++
-      ) {
-        const targetDate = missingDates[attempt % missingDates.length];
-        progress = { message: "กำลังค้นโพสต์ตามวันประมูล", targetDate };
-        const checked = visited.get(targetDate);
+      const exhausted = new Set(),
+        opened = new Set();
+      let archiveAttempts = 0;
+      for (; archiveAttempts < 12 && !stopping; ) {
+        const active = missingStages().filter(
+          ({ date, kind }) => !exhausted.has(facebookStageKey(date, kind)),
+        );
+        if (!active.length) break;
+        const { date: targetDate, kind } =
+          active[archiveAttempts % active.length];
+        const key = facebookStageKey(targetDate, kind);
+        const checked = visited.get(key) || new Set();
+        visited.set(key, checked);
+        progress = {
+          message:
+            kind === "result"
+              ? "กำลังค้นโพสต์ผลประมูล"
+              : "กำลังค้นประกาศก่อนประมูล",
+          targetDate,
+          targetKind: kind,
+        };
         const link = nextFacebookArchiveLink(
           [...references.values(), ...found.values()],
           [targetDate],
-          checked,
+          new Set([...checked, ...opened]),
         );
-        if (!link) continue;
+        if (!link) {
+          exhausted.add(key);
+          continue;
+        }
+        archiveAttempts++;
         checked.add(link);
+        opened.add(link);
         const reference = [...references.values(), ...found.values()].find(
           (post) => post.url === link,
         );
-        if (reference?.albumKey) checked.add(reference.albumKey);
+        if (reference?.albumKey) {
+          checked.add(reference.albumKey);
+          opened.add(reference.albumKey);
+        }
         try {
           await page.goto(link, {
             waitUntil: "domcontentloaded",
@@ -640,7 +670,20 @@ export function createFacebookSource(
           );
         } finally {
           discovery[targetDate] = {
-            visited: [...checked].slice(-250),
+            ...discovery[targetDate],
+            visited: [
+              ...new Set([
+                ...(discovery[targetDate]?.visited || []),
+                ...checked,
+              ]),
+            ].slice(-250),
+            stages: {
+              ...discovery[targetDate]?.stages,
+              [kind]: {
+                visited: [...checked].slice(-250),
+                checkedAt: clock().toISOString(),
+              },
+            },
             checkedAt: clock().toISOString(),
           };
           await save();
@@ -673,6 +716,12 @@ export function createFacebookSource(
       for (const [url, preview] of candidates) {
         if (stopping) break;
         const previewDate = facebookPostDetails(preview)?.date;
+        if (
+          requestedKind &&
+          facebookPostDetails(preview)?.kind &&
+          facebookPostDetails(preview).kind !== requestedKind
+        )
+          continue;
         if (previewDate && !selectFacebookPosts([preview], dates, today).length)
           continue;
         if (requestedDates && previewDate && !requestedDates.has(previewDate))
@@ -680,6 +729,7 @@ export function createFacebookSource(
         progress = {
           message: "กำลังเก็บรูปจากโพสต์",
           targetDate: facebookPostDetails(preview)?.date || null,
+          targetKind: facebookPostDetails(preview)?.kind || requestedKind,
         };
         let key = albumIdentity(preview);
         let known =
@@ -724,6 +774,8 @@ export function createFacebookSource(
           continue;
         if (
           !selectFacebookPosts([post], dates, today).length ||
+          (requestedKind &&
+            facebookPostDetails(post)?.kind !== requestedKind) ||
           (requestedDates &&
             !requestedDates.has(facebookPostDetails(post)?.date))
         )
@@ -872,17 +924,17 @@ export function createFacebookSource(
     if (changed) await postIndex.write({ ...index, albums });
   }
 
-  async function refresh(force = true, date = null) {
+  async function refresh(force = true, date = null, kind = null) {
     if (!task && !stopping)
-      task = syncLibrary(force, date).finally(() => {
+      task = syncLibrary(force, date, kind).finally(() => {
         task = undefined;
       });
     await task;
     return status();
   }
 
-  async function start(date = null) {
-    void refresh(true, date)
+  async function start(date = null, kind = null) {
+    void refresh(true, date, kind)
       .catch(async (error) => {
         const index = await postIndex.read();
         await postIndex.write({
@@ -917,12 +969,37 @@ export function createFacebookSource(
       property.auctionDates || [],
       bangkokDay(clock()),
     );
-    return {
-      checkedAt: index.checkedAt,
-      ...(caseIndex
-        ? await caseIndex.forAlbums(posts, property.caseNumber, property)
-        : { posts }),
-    };
+    const groups = facebookPropertyGroups(
+      posts,
+      property.auctionDates || [],
+      bangkokDay(clock()),
+    );
+    const nonempty = [];
+    const dateGroups = await Promise.all(
+      groups.map(async (group) => ({
+        ...group,
+        stages: await Promise.all(
+          group.stages.map(async (stage) => {
+            const filtered =
+              caseIndex && stage.posts.length
+                ? await caseIndex.forAlbums(
+                    stage.posts,
+                    property.caseNumber,
+                    property,
+                  )
+                : { posts: [] };
+            if (stage.posts.length) nonempty.push(filtered);
+            return { ...stage, ...filtered };
+          }),
+        ),
+      })),
+    );
+    const result = caseIndex
+      ? nonempty.length === 1
+        ? nonempty[0]
+        : await caseIndex.forAlbums(posts, property.caseNumber, property)
+      : { posts };
+    return { checkedAt: index.checkedAt, ...result, dateGroups };
   }
 
   function scheduleIndex() {

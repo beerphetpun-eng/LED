@@ -31,6 +31,7 @@ import type {
   CaseBox,
   DetailAction,
   FacebookLibraryStatus,
+  FacebookKind,
   Tag,
   PropertyTag,
 } from "./catalog-types";
@@ -301,7 +302,7 @@ function App() {
     setSync(s);
     return s;
   }
-  async function refreshFacebookLibrary(date?: string) {
+  async function refreshFacebookLibrary(date?: string, kind?: FacebookKind) {
     if (facebookRequest.current || sync?.facebookLibrary?.running) return;
     facebookRequest.current = true;
     setFacebookRefreshing(true);
@@ -309,7 +310,7 @@ function App() {
       const receipt = await api<FacebookLibraryStatus>(
         "/facebook/library/refresh",
         "POST",
-        date ? { date } : {},
+        { ...(date ? { date } : {}), ...(kind ? { kind } : {}) },
       );
       setSync((current) =>
         current ? { ...current, facebookLibrary: receipt } : current,

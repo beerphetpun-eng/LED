@@ -820,7 +820,7 @@ a {
   font-weight: 600;
   margin-bottom: 5px;
 }
-.tag-filter > small {
+.tag-filter small {
   display: block;
   margin-bottom: 8px;
   font-size: 10px;
@@ -830,6 +830,78 @@ a {
   gap: 6px;
   max-height: 220px;
   overflow: auto;
+}
+.tag-filter > div[hidden] {
+  display: none;
+}
+.tag-filter > div > div {
+  display: grid;
+  gap: 6px;
+}
+.tag-filter legend {
+  width: 100%;
+}
+.tag-filter-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 0;
+  background: transparent;
+  border: 0;
+  font-weight: 600;
+  font-size: 12px;
+}
+.tag-filter-toggle > span:first-child {
+  flex: 1;
+  text-align: left;
+}
+.facebook-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.facebook-kind-card {
+  min-width: 0;
+  border: 1px solid #dce5d7;
+  border-radius: 9px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.facebook-kind-card h3,
+.facebook-kind-card h4 {
+  margin: 0 0 10px;
+}
+.facebook-kind-card.not_due {
+  background: #f4f5f1;
+  color: #7c8677;
+}
+.facebook-kind-card .facebook-images {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.facebook-photo-complete {
+  color: #285b42;
+  font-weight: 600;
+}
+.facebook-property-date {
+  margin-top: 12px;
+  border-top: 1px solid #dce5d7;
+  padding-top: 10px;
+}
+.facebook-property-date > summary {
+  cursor: var(--cursor-pointer);
+  padding: 5px 0 10px;
+}
+.facebook-property-date > summary span {
+  display: block;
+  font-size: 11px;
+  color: #7c8677;
+  margin-top: 4px;
+}
+@media (max-width: 850px) {
+  .facebook-stage-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .tag-filter-row {
   display: flex;

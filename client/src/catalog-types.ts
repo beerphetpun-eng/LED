@@ -28,6 +28,7 @@ export type CaseBox = {
 };
 export type FacebookResult = {
   checkedAt?: string;
+  dateGroups?: { date: string; stages: FacebookPropertyStage[] }[];
   caseFilter?: {
     status:
       | "scanning"
@@ -68,6 +69,48 @@ export type FacebookResult = {
     downloadedPhotos?: number;
   }[];
 };
+export type FacebookKind = "announcement" | "result";
+export type FacebookCoverage = {
+  kind: FacebookKind;
+  required: boolean;
+  state: "complete" | "partial" | "missing" | "not_due";
+  photoComplete: boolean;
+  downloadedPhotos: number;
+  expectedPhotos: number | null;
+  eligibleAlbums: number;
+  completedAlbums: number;
+};
+export type FacebookPropertyStage = FacebookCoverage & {
+  posts: FacebookResult["posts"];
+  caseFilter?: FacebookResult["caseFilter"];
+};
+export type FacebookMapping = {
+  total: number;
+  matched: number;
+  unmatched: number;
+  complete: boolean;
+  pendingPhotos: number;
+  checkedAt: string | null;
+  unmatchedProperties: {
+    id: string;
+    caseNumber: string;
+    assetSequence: string;
+  }[];
+};
+export type FacebookLibraryPost = Omit<
+  FacebookResult["posts"][number],
+  "match"
+> & {
+  albumKey: string;
+  kind: FacebookKind | null;
+  eligible: boolean;
+  complete: boolean;
+};
+export type FacebookLibraryStage = FacebookCoverage & {
+  posts: FacebookLibraryPost[];
+  mapping: FacebookMapping;
+  checkedAt: string | null;
+};
 export type FacebookLibraryStatus = {
   running: boolean;
   checkedAt?: string;
@@ -76,9 +119,14 @@ export type FacebookLibraryStatus = {
   partial: number;
   photos: number;
   warnings: string[];
-  progress?: { message: string; targetDate: string | null } | null;
+  progress?: {
+    message: string;
+    targetDate: string | null;
+    targetKind?: FacebookKind | null;
+  } | null;
   activePhase?: string | null;
   activeDate?: string | null;
+  activeKind?: FacebookKind | null;
   targetDates?: string[];
   lastDailyAt?: string | null;
   nextDailyAt?: string | null;
@@ -92,29 +140,14 @@ export type FacebookLibraryData = FacebookLibraryStatus & {
     awaitingAnnouncement: boolean;
     checkedAt: string | null;
     photoComplete: boolean;
+    bothPhotoComplete?: boolean;
+    stages?: FacebookLibraryStage[];
     downloadedPhotos: number;
     expectedPhotos: number | null;
     eligibleAlbums: number;
     completedAlbums: number;
-    mapping: {
-      total: number;
-      matched: number;
-      unmatched: number;
-      complete: boolean;
-      pendingPhotos: number;
-      checkedAt: string | null;
-      unmatchedProperties: {
-        id: string;
-        caseNumber: string;
-        assetSequence: string;
-      }[];
-    };
-    posts: (Omit<FacebookResult["posts"][number], "match"> & {
-      albumKey: string;
-      kind: "result" | "announcement" | null;
-      eligible: boolean;
-      complete: boolean;
-    })[];
+    mapping: FacebookMapping;
+    posts: FacebookLibraryPost[];
   }[];
 };
 export type Property = {

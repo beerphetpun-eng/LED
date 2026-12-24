@@ -67,7 +67,7 @@ test("preview discovery uses observed public photo links and their exact contain
   }
 });
 
-async function discoveryFixture(previews) {
+async function discoveryFixture(previews, priorKind = null) {
   const directory = await mkdtemp(
     path.join(tmpdir(), "land-radar-future-discovery-"),
   );
@@ -77,11 +77,44 @@ async function discoveryFixture(previews) {
   };
   const downloads = [],
     visits = [];
-  const card = (id, day) =>
-    `<article><div>Wednesday 23 December 2026 at 18:35 <a href="${post(id)}">post</a></div><p data-ad-preview="message">บัญชีขายทอดตลาดทรัพย์ วันที่ ${day} ธันวาคม 2569</p><a href="${host}/photo/?fbid=${id}1&set=pcb.${id}">photo</a></article>${script({ post_id: id, creation_time: Date.parse("2026-12-23T11:35:00Z") / 1000, message: { text: `บัญชีขายทอดตลาดทรัพย์ วันที่ ${day} ธันวาคม 2569` }, attachments: [{ all_subattachments: { count: 1, nodes: [{ media: { id: id + "1", __typename: "Photo" } }] } }] })}`;
+  const surfacedKind = priorKind === "announcement" ? "result" : "announcement";
+  const title = (kind) =>
+    kind === "result"
+      ? "ผลการขายทอดตลาดทรัพย์ ประจำวันที่"
+      : "บัญชีขายทอดตลาดทรัพย์ วันที่";
+  if (priorKind) {
+    const existing = {
+      url: post("800"),
+      albumKey: "pcb.800",
+      text: `${title(priorKind)} 24 ธันวาคม 2569`,
+      publishedOn: priorKind === "result" ? "2026-12-25" : "2026-12-23",
+      photoCountVerified: true,
+      expectedPhotos: 1,
+      images: [{ photoId: "8001", url: "/evidence/fb-8001-shared.jpg" }],
+    };
+    await writeFile(
+      path.join(directory, "fb-8001-shared.jpg"),
+      "saved fixture",
+    );
+    index.albums.push(existing);
+    index.posts.push(existing);
+    index.discovery = {
+      "2026-12-24": {
+        visited: [post("900")],
+        checkedAt: "2026-12-24T12:00:00Z",
+      },
+    };
+  }
+  const card = (id, day) => {
+    const kind = priorKind && id === "900" ? surfacedKind : "announcement";
+    const published = kind === "result" ? "25" : "23",
+      text = `${title(kind)} ${day} ธันวาคม 2569`;
+    return `<article><div>Wednesday ${published} December 2026 at 18:35 <a href="${post(id)}">post</a></div><p data-ad-preview="message">${text}</p><a href="${host}/photo/?fbid=${id}1&set=pcb.${id}">photo</a></article>${script({ post_id: id, creation_time: Date.parse(`2026-12-${published}T11:35:00Z`) / 1000, message: { text }, attachments: [{ all_subattachments: { count: 1, nodes: [{ media: { id: id + "1", __typename: "Photo" } }] } }] })}`;
+  };
   const source = createFacebookSource(directory, {
     maxScrolls: 0,
-    clock: () => new Date("2026-12-23T12:00:00Z"),
+    clock: () =>
+      new Date(priorKind ? "2026-12-25T12:00:00Z" : "2026-12-23T12:00:00Z"),
     readCatalog: async () => ({
       dates: ["24/12/2569", "25/12/2569", "22/12/2569"],
       legacy: [],
@@ -186,5 +219,35 @@ test("archive discovery also explores today's and future auction dates when the 
     assert.equal(f.read().albums[0].expectedPhotos, 1);
   } finally {
     await f.close();
+  }
+});
+
+test("a saved complete set and legacy visited links never suppress discovery/download of the other set", async () => {
+  for (const priorKind of ["announcement", "result"]) {
+    const f = await discoveryFixture(false, priorKind);
+    try {
+      await f.source.refresh(true, "2026-12-24");
+      assert.deepEqual(f.downloads, [post("900")]);
+      assert.equal(f.read().albums.length, 2);
+      assert.equal((await f.source.status()).complete, 2);
+      const missingKind =
+        priorKind === "announcement" ? "result" : "announcement";
+      assert.ok(
+        f
+          .read()
+          .discovery[
+            "2026-12-24"
+          ].stages[missingKind].visited.includes(post("900")),
+      );
+      const details = await f.source.forProperty({
+        caseNumber: "one",
+        auctionDates: ["24/12/2569"],
+      });
+      assert.equal(details.posts.length, 2);
+      assert.equal(details.dateGroups[0].stages[0].photoComplete, true);
+      assert.equal(details.dateGroups[0].stages[1].photoComplete, true);
+    } finally {
+      await f.close();
+    }
   }
 });

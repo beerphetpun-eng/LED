@@ -33,8 +33,11 @@ test("all property dates include hidden records and photo completeness is indepe
   assert.equal(future.photoComplete, false);
   assert.equal(future.expectedPhotos, null);
   assert.equal(future.mapping.complete, false);
-  assert.equal(past.photoComplete, true);
-  assert.equal(past.mapping.complete, true);
+  assert.equal(past.photoComplete, false);
+  assert.equal(past.mapping.complete, false);
+  assert.equal(past.stages[0].photoComplete, false);
+  assert.equal(past.stages[1].photoComplete, true);
+  assert.equal(past.stages[1].mapping.complete, true);
   assert.equal(past.mapping.matched, 1);
   assert.equal(past.downloadedPhotos, 1);
   const partial = facebookLibraryGroups(
@@ -44,7 +47,8 @@ test("all property dates include hidden records and photo completeness is indepe
     new Map([[image.url, { column: { "ผบE1/66": [{}] } }]]),
   )[1];
   assert.equal(partial.photoComplete, false);
-  assert.equal(partial.mapping.complete, true);
+  assert.equal(partial.mapping.complete, false);
+  assert.equal(partial.stages[1].mapping.complete, true);
   assert.equal(
     facebookAlbumComplete({ ...album, photoCountVerified: false }),
     false,
@@ -63,7 +67,8 @@ test("all property dates include hidden records and photo completeness is indepe
     "2026-12-08",
     new Map([[image.url, { column: {} }]]),
   )[1];
-  assert.equal(unmatched.photoComplete, true);
+  assert.equal(unmatched.photoComplete, false);
+  assert.equal(unmatched.stages[1].photoComplete, true);
   assert.equal(unmatched.mapping.complete, false);
   assert.equal(unmatched.mapping.unmatchedProperties[0].id, p.id);
 });
@@ -156,6 +161,6 @@ test("library groups use the caption date, include delayed results and expose mi
   assert.equal(groups[2].properties, 2);
   assert.equal(groups[2].posts.length, 2);
   assert.equal(groups[2].posts[0].eligible, true);
-  assert.equal(groups[2].posts[1].eligible, false);
+  assert.equal(groups[2].posts[1].eligible, true);
   assert.deepEqual(groups[2].posts[0].images, result.images);
 });
