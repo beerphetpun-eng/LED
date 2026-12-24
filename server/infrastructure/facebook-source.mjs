@@ -15,6 +15,7 @@ import {
   facebookKind,
   facebookStageKey,
   missingFacebookStages,
+  prioritizeFacebookStages,
   facebookPropertyGroups,
 } from "../domain/facebook-stages.mjs";
 import {
@@ -625,8 +626,14 @@ export function createFacebookSource(
           ({ date, kind }) => !exhausted.has(facebookStageKey(date, kind)),
         );
         if (!active.length) break;
-        const { date: targetDate, kind } =
-          active[archiveAttempts % active.length];
+        // Rotate through the least recently checked sets, nearest auction
+        // first. A long list of distant future dates must not starve results
+        // that are due now, or the remaining dates on subsequent daily runs.
+        const [{ date: targetDate, kind }] = prioritizeFacebookStages(
+          active,
+          discovery,
+          today,
+        );
         const key = facebookStageKey(targetDate, kind);
         const checked = visited.get(key) || new Set();
         visited.set(key, checked);

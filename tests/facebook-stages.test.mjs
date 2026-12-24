@@ -5,6 +5,7 @@ import {
   facebookKind,
   facebookPropertyGroups,
   missingFacebookStages,
+  prioritizeFacebookStages,
 } from "../server/domain/facebook-stages.mjs";
 import { selectFacebookPosts } from "../server/domain/catalog.mjs";
 
@@ -113,6 +114,30 @@ test("one covered type cannot suppress discovery of the other and multiple posts
   assert.equal(group.stages[0].eligibleAlbums, 2);
   assert.equal(group.stages[0].downloadedPhotos, 2);
   assert.equal(group.bothPhotoComplete, true);
+});
+test("bounded discovery starts near today and rotates unchecked sets before revisiting one date", () => {
+  const stages = [
+    { date: "2027-05-27", kind: "announcement" },
+    { date: "2026-12-24", kind: "result" },
+    { date: "2026-12-21", kind: "announcement" },
+  ];
+  assert.deepEqual(prioritizeFacebookStages(stages, {}, "2026-12-25"), [
+    stages[1],
+    stages[2],
+    stages[0],
+  ]);
+  const discovery = {
+    "2026-12-24": { stages: { result: { checkedAt: "2026-12-25T01:00:00Z" } } },
+    "2026-12-21": {
+      stages: { announcement: { checkedAt: "2026-12-24T01:00:00Z" } },
+    },
+  };
+  assert.deepEqual(prioritizeFacebookStages(stages, discovery, "2026-12-25"), [
+    stages[0],
+    stages[2],
+    stages[1],
+  ]);
+  assert.equal(stages[0].date, "2027-05-27");
 });
 test("stage property metadata separates dates/kinds while invalid publication timing and wrong captions remain excluded", () => {
   const ann = album("announcement"),
