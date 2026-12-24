@@ -36,6 +36,8 @@ HTTP writes require an application header and a recognized local origin or the e
 
 Unit tests cover boundaries and application ports. Database smoke verification checks actual upsert and annotation preservation. Live adapter smoke tests are explicit and excluded from CI.
 
+`domain/facebook-stages` models announcement and result sets independently for each auction date. Both historical sets remain eligible, with caption-date and publication validation; future results are not due. The library reports verified album coverage and property mapping per set, while detail reads reuse the existing case index to expose only matching pictures in each set. Optional kind-scoped HTTP actions use the same workflow lock and same-origin guards. Discovery remembers visits per date/kind and prioritizes the least recently checked sets, then nearby auction dates, so a bounded pass does not repeatedly starve another set. The one-time policy backfill retains saved albums, source retry delays and mapping history. React's tag collapse stores presentation state independently of selected tag filters.
+
 ## Facebook case audit and verified evidence
 
 The read-only case review use case classifies every catalog property against caption-date-eligible shared albums. It distinguishes future announcements, missing posts, incomplete albums, pending/unreadable OCR and literal case matches. New album collection automatically starts bounded OCR indexing; failed files retain a restart-safe retry cooldown.
