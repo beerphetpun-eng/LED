@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { createCatalogHttp } from "../server/presentation/catalog-http.mjs";
+import { FacebookBusyError } from "../server/domain/errors.mjs";
 
 function send(url, headers, method = "GET", body) {
   return new Promise((resolve, reject) => {
@@ -65,6 +66,88 @@ test("Facebook date mapping is an explicit background action with validated date
   assert.equal((await post("2026-02-30")).status, 400);
   assert.equal((await post({})).status, 400);
   assert.deepEqual(dates, ["2026-11-05"]);
+});
+
+test("Facebook stage actions accept only the two explicit kinds and retain existing same-origin write protection", async (t) => {
+  const calls = [];
+  const app = createCatalogHttp({
+    repository: { alert: async () => {} },
+    facebook: {
+      start: async (date, kind) => {
+        calls.push(["sync", date, kind]);
+        return { running: true };
+      },
+      map: async (date, kind) => {
+        calls.push(["map", date, kind]);
+        return { running: true };
+      },
+    },
+    root: process.cwd(),
+    evidencePath: process.cwd(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api/facebook/library`;
+  const submit = (route, kind, headers = {}) =>
+    fetch(base + route, {
+      method: "POST",
+      headers: {
+        "X-Land-Radar": "1",
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: JSON.stringify({ date: "2026-12-24", kind }),
+    });
+  assert.equal((await submit("/refresh", "announcement")).status, 202);
+  assert.equal((await submit("/map", "result")).status, 202);
+  assert.deepEqual(calls, [
+    ["sync", "2026-12-24", "announcement"],
+    ["map", "2026-12-24", "result"],
+  ]);
+  for (const kind of ["wrong", [], {}, 1])
+    for (const route of ["/refresh", "/map"])
+      assert.equal((await submit(route, kind)).status, 400);
+  assert.equal(
+    (await submit("/refresh", "result", { Origin: "https://evil.example" }))
+      .status,
+    403,
+  );
+  assert.equal(calls.length, 2);
+});
+
+test("busy Facebook requests return a visible conflict without adding a false source-failure alert", async (t) => {
+  const alerts = [];
+  const app = createCatalogHttp({
+    repository: { alert: async (value) => alerts.push(value) },
+    facebook: {
+      start: async () => {
+        throw new FacebookBusyError();
+      },
+    },
+    root: process.cwd(),
+    evidencePath: process.cwd(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const response = await fetch(
+    `http://127.0.0.1:${server.address().port}/api/facebook/library/refresh`,
+    {
+      method: "POST",
+      headers: { "X-Land-Radar": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ date: "2026-12-24", kind: "result" }),
+    },
+  );
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /กำลังทำงาน/);
+  assert.deepEqual(alerts, []);
 });
 
 test("new Quick Tunnel hostnames serve the full app and same-origin edits without reconfiguration", async (t) => {

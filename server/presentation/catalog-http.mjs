@@ -4,6 +4,8 @@ import { createRemoteAccess, restrictHost } from "./remote-access.mjs";
 import { auctionISO } from "../domain/catalog.mjs";
 import { TagError } from "../domain/tags.mjs";
 import { attachMaintenanceHttp } from "./maintenance-http.mjs";
+import { facebookKinds } from "../domain/facebook-stages.mjs";
+import { FacebookBusyError } from "../domain/errors.mjs";
 export function createCatalogHttp({
   repository: db,
   sync,
@@ -51,6 +53,7 @@ export function createCatalogHttp({
       propertyTags: Boolean(tags),
       facebookPropertySync: Boolean(facebook?.startProperty),
       gracefulRestart: Boolean(management?.service.supported()),
+      facebookTwoStages: true,
       facebookAlbumCoverage: true,
       facebookPublicExactDates: true,
       facebookAuctionSchedule: true,
@@ -197,6 +200,9 @@ export function createCatalogHttp({
   );
   app.post("/api/facebook/library/refresh", async (req, res) => {
     const date = req.body?.date ?? null;
+    const kind = req.body?.kind ?? null;
+    if (kind !== null && !facebookKinds.includes(kind))
+      return res.status(400).json({ error: "ประเภทชุด Facebook ไม่ถูกต้อง" });
     if (
       date !== null &&
       (typeof date !== "string" ||
@@ -204,10 +210,13 @@ export function createCatalogHttp({
         auctionISO(date.split("-").reverse().join("/")) !== date)
     )
       return res.status(400).json({ error: "วันที่ค้นหาไม่ถูกต้อง" });
-    res.status(202).json(await facebook.start(date));
+    res.status(202).json(await facebook.start(date, kind));
   });
   app.post("/api/facebook/library/map", async (req, res) => {
     const date = req.body?.date ?? null;
+    const kind = req.body?.kind ?? null;
+    if (kind !== null && !facebookKinds.includes(kind))
+      return res.status(400).json({ error: "ประเภทชุด Facebook ไม่ถูกต้อง" });
     if (
       date !== null &&
       (typeof date !== "string" ||
@@ -215,7 +224,7 @@ export function createCatalogHttp({
         auctionISO(date.split("-").reverse().join("/")) !== date)
     )
       return res.status(400).json({ error: "วันที่ค้นหาไม่ถูกต้อง" });
-    res.status(202).json(await facebook.map(date));
+    res.status(202).json(await facebook.map(date, kind));
   });
   app.use("/api", (req, res) => res.status(404).json({ error: "ไม่พบ API" }));
   app.use("/evidence", express.static(evidencePath, { dotfiles: "deny" }));
@@ -225,6 +234,8 @@ export function createCatalogHttp({
   );
   app.use((e, req, res, next) => {
     if (res.headersSent) return next(e);
+    if (e instanceof FacebookBusyError)
+      return res.status(409).json({ error: e.message });
     if (e.type === "entity.parse.failed")
       return res.status(400).json({ error: "ข้อมูล JSON ไม่ถูกต้อง" });
     if (e.type === "entity.too.large")

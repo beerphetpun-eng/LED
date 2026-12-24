@@ -4,6 +4,12 @@ export class SourceUnavailableError extends Error {
     this.name = "SourceUnavailableError";
   }
 }
+export class FacebookBusyError extends Error {
+  constructor() {
+    super("มีงาน Facebook กำลังทำงาน กรุณารอจนเสร็จก่อนซิงค์อีกครั้ง");
+    this.name = "FacebookBusyError";
+  }
+}
 export class SourceRateLimitError extends SourceUnavailableError {
   constructor(message, options) {
     super(message, options);

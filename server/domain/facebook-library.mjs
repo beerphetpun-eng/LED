@@ -5,15 +5,41 @@ import {
   selectFacebookPosts,
 } from "./catalog.mjs";
 import { facebookPropertyMatch } from "./facebook-property-match.mjs";
+import {
+  facebookAlbumComplete,
+  facebookPhotoCoverage,
+  facebookStageBuckets,
+} from "./facebook-stages.mjs";
+export { facebookAlbumComplete } from "./facebook-stages.mjs";
 
-export function facebookAlbumComplete(album) {
-  return (
-    album.photoCountVerified === true &&
-    Number.isSafeInteger(album.expectedPhotos) &&
-    album.expectedPhotos > 0 &&
-    new Set((album.images || []).map((image) => image.photoId || image.url))
-      .size >= album.expectedPhotos
+function mappingFor(posts, targets, indexes, checkedAt) {
+  const urls = [
+    ...new Set(posts.flatMap((post) => post.images.map((image) => image.url))),
+  ];
+  const matched = new Set(
+    targets
+      .filter((property) =>
+        urls.some((url) => facebookPropertyMatch(indexes.get(url), property)),
+      )
+      .map((property) => property.id),
   );
+  return {
+    total: targets.length,
+    matched: matched.size,
+    unmatched: targets.length - matched.size,
+    pendingPhotos: urls.filter(
+      (url) => !indexes.has(url) || indexes.get(url)?.status === "unreadable",
+    ).length,
+    complete: targets.length > 0 && matched.size === targets.length,
+    checkedAt: checkedAt || null,
+    unmatchedProperties: targets
+      .filter((property) => !matched.has(property.id))
+      .map(({ id, caseNumber, assetSequence }) => ({
+        id,
+        caseNumber,
+        assetSequence,
+      })),
+  };
 }
 
 export function facebookLibraryGroups(
@@ -63,37 +89,30 @@ export function facebookLibraryGroups(
   return [...groups.values()]
     .map(({ propertyIds, ...group }) => {
       const selected = group.posts.filter((post) => post.eligible);
-      const urls = [
-        ...new Set(
-          selected.flatMap((post) => post.images.map((image) => image.url)),
-        ),
-      ];
       const targets = properties.filter((property) =>
         propertyIds.has(property.id),
       );
-      const matchedIds = new Set(
-        targets
-          .filter((property) =>
-            urls.some((url) =>
-              facebookPropertyMatch(indexes.get(url), property),
-            ),
-          )
-          .map((property) => property.id),
+      const stages = facebookStageBuckets(selected, group.date, today).map(
+        (stage) => ({
+          ...stage,
+          checkedAt:
+            index.discovery?.[group.date]?.stages?.[stage.kind]?.checkedAt ||
+            null,
+          mapping: mappingFor(
+            stage.posts,
+            targets,
+            indexes,
+            mapping[group.date]?.stages?.[stage.kind]?.checkedAt,
+          ),
+        }),
       );
-      const matched = matchedIds.size;
-      const expected =
-        selected.length > 0 &&
-        selected.every(
-          (post) =>
-            post.photoCountVerified === true &&
-            Number.isSafeInteger(post.expectedPhotos) &&
-            post.expectedPhotos > 0,
-        )
-          ? selected.reduce((n, post) => n + post.expectedPhotos, 0)
-          : null;
-      const pending = urls.filter(
-        (url) => !indexes.has(url) || indexes.get(url)?.status === "unreadable",
-      ).length;
+      const required = stages.filter((stage) => stage.required);
+      const combined = mappingFor(
+        selected,
+        targets,
+        indexes,
+        mapping[group.date]?.checkedAt,
+      );
       return {
         ...group,
         checkedAt: index.discovery?.[group.date]?.checkedAt || null,
@@ -102,32 +121,13 @@ export function facebookLibraryGroups(
           (post) => post.eligible && post.images.length,
         ),
         awaitingAnnouncement: Boolean(group.date && group.date > today),
-        photoComplete:
-          selected.length > 0 && selected.every(facebookAlbumComplete),
-        downloadedPhotos: selected.reduce(
-          (count, post) =>
-            count +
-            new Set(post.images.map((image) => image.photoId || image.url))
-              .size,
-          0,
-        ),
-        expectedPhotos: expected,
-        eligibleAlbums: selected.length,
-        completedAlbums: selected.filter(facebookAlbumComplete).length,
+        ...facebookPhotoCoverage(selected),
+        photoComplete: required.every((stage) => stage.photoComplete),
+        bothPhotoComplete: stages.every((stage) => stage.photoComplete),
+        stages,
         mapping: {
-          total: targets.length,
-          matched,
-          unmatched: targets.length - matched,
-          pendingPhotos: pending,
-          complete: targets.length > 0 && matched === targets.length,
-          checkedAt: mapping[group.date]?.checkedAt || null,
-          unmatchedProperties: targets
-            .filter((property) => !matchedIds.has(property.id))
-            .map((property) => ({
-              id: property.id,
-              caseNumber: property.caseNumber,
-              assetSequence: property.assetSequence,
-            })),
+          ...combined,
+          complete: required.every((stage) => stage.mapping.complete),
         },
       };
     })
