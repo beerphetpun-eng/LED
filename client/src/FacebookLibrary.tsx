@@ -90,7 +90,17 @@ export function FacebookLibrary({
               ? !group.mapping.complete
               : filter === "saved"
                 ? group.posts.length > 0
-                : true,
+                : filter === "future"
+                  ? group.awaitingAnnouncement && !group.bothPhotoComplete
+                  : filter === "other_office"
+                    ? !group.awaitingAnnouncement &&
+                      !group.bothPhotoComplete &&
+                      group.sourceContext?.scope === "other_office"
+                    : filter === "due"
+                      ? !group.awaitingAnnouncement &&
+                        !group.bothPhotoComplete &&
+                        group.sourceContext?.scope !== "other_office"
+                      : true,
       )
       .sort((a, b) => (b.date || "").localeCompare(a.date || "")) || [];
   return (
@@ -135,6 +145,27 @@ export function FacebookLibrary({
         {current.photos} รูป
       </p>
       <p className="small muted">
+        วันที่รูปยังไม่ครบสองชุด: ล่วงหน้า{" "}
+        {data?.groups.filter(
+          (g) => g.awaitingAnnouncement && !g.bothPhotoComplete,
+        ).length ?? "—"}{" "}
+        วัน · สำนักงานอื่นย้อนหลัง{" "}
+        {data?.groups.filter(
+          (g) =>
+            !g.awaitingAnnouncement &&
+            !g.bothPhotoComplete &&
+            g.sourceContext?.scope === "other_office",
+        ).length ?? "—"}{" "}
+        วัน · ย้อนหลังที่ต้องตรวจ{" "}
+        {data?.groups.filter(
+          (g) =>
+            !g.awaitingAnnouncement &&
+            !g.bothPhotoComplete &&
+            g.sourceContext?.scope !== "other_office",
+        ).length ?? "—"}{" "}
+        วัน
+      </p>
+      <p className="small muted">
         รูปครบตามจำนวนที่ Facebook ยืนยันของโพสต์ที่พบ · จับคู่แยกแต่ละชุด ·
         วันอนาคตแสดงผลประมูลว่า “รอถึงวันประมูล”
       </p>
@@ -173,6 +204,11 @@ export function FacebookLibrary({
           <option value="ann_missing">ประกาศก่อนประมูลยังไม่ครบ</option>
           <option value="result_missing">ผลประมูลยังไม่ครบ</option>
           <option value="unmapped">ยังจับคู่ทรัพย์ไม่ครบ</option>
+          <option value="future">วันอนาคตที่รูปยังไม่ครบ</option>
+          <option value="other_office">
+            สำนักงานอื่นย้อนหลังที่รูปยังไม่ครบ
+          </option>
+          <option value="due">วันย้อนหลังที่รูปยังไม่ครบและต้องตรวจ</option>
         </select>
       </label>
       {!data && <p role="status">กำลังโหลดคลัง Facebook…</p>}

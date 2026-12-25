@@ -2,6 +2,7 @@ import { auctionISO, bangkokDay, selectFacebookPosts } from "./catalog.mjs";
 import { facebookCaseNumber } from "./facebook-case.mjs";
 import { facebookPropertyMatch } from "./facebook-property-match.mjs";
 import { facebookAlbumComplete } from "./facebook-library.mjs";
+import { facebookSourceOffice } from "./facebook-source-review.mjs";
 
 export function reviewFacebookCases(
   properties,
@@ -63,14 +64,7 @@ export function reviewFacebookCases(
       0,
     );
     const dates = (property.auctionDates || []).map(auctionISO).filter(Boolean);
-    const sourceOffice =
-      (property.rawText || "")
-        .match(/ติดต่อ\s*สำนักงานบังคับคดี\/กอง\s*\n([^\n]+)/)?.[1]
-        ?.trim() || "";
-    const saleLocation =
-      (property.rawText || "")
-        .match(/สถานที่จำหน่าย\s*\n([^\n]+)/)?.[1]
-        ?.trim() || "";
+    const { name: sourceOffice, saleLocation } = facebookSourceOffice(property);
     const past = dates.filter((date) => date <= today);
     const status = !facebookCaseNumber(property.caseNumber)
       ? "invalid_case"

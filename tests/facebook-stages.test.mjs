@@ -127,9 +127,21 @@ test("bounded discovery starts near today and rotates unchecked sets before revi
     stages[0],
   ]);
   const discovery = {
-    "2026-12-24": { stages: { result: { checkedAt: "2026-12-25T01:00:00Z" } } },
+    "2026-12-24": {
+      stages: {
+        result: {
+          checkedAt: "2026-12-25T01:00:00Z",
+          archiveCheckedAt: "2026-12-25T01:00:00Z",
+        },
+      },
+    },
     "2026-12-21": {
-      stages: { announcement: { checkedAt: "2026-12-24T01:00:00Z" } },
+      stages: {
+        announcement: {
+          checkedAt: "2026-12-24T01:00:00Z",
+          archiveCheckedAt: "2026-12-24T01:00:00Z",
+        },
+      },
     },
   };
   assert.deepEqual(prioritizeFacebookStages(stages, discovery, "2026-12-25"), [
@@ -138,6 +150,28 @@ test("bounded discovery starts near today and rotates unchecked sets before revi
     stages[1],
   ]);
   assert.equal(stages[0].date, "2027-05-27");
+  // Completed feed checks must not reset the independent archive rotation.
+  discovery[stages[0].date] = {
+    stages: { announcement: { checkedAt: "2026-12-25T02:00:00Z" } },
+  };
+  assert.equal(
+    prioritizeFacebookStages(stages, discovery, "2026-12-25")[0],
+    stages[0],
+  );
+  const legacy = {
+    "2026-12-24": {
+      stages: {
+        result: {
+          checkedAt: "2026-12-25T01:00:00Z",
+          visited: ["observed-post"],
+        },
+      },
+    },
+  };
+  assert.equal(
+    prioritizeFacebookStages(stages, legacy, "2026-12-25")[0],
+    stages[2],
+  );
 });
 test("stage property metadata separates dates/kinds while invalid publication timing and wrong captions remain excluded", () => {
   const ann = album("announcement"),

@@ -50,6 +50,7 @@ export type FacebookResult = {
     url: string;
     text: string;
     publishedOn: string;
+    publishedAt?: string;
     match: { date: string; auction: string; kind: "result" | "announcement" };
     images: {
       url: string;
@@ -110,6 +111,17 @@ export type FacebookLibraryStage = FacebookCoverage & {
   posts: FacebookLibraryPost[];
   mapping: FacebookMapping;
   checkedAt: string | null;
+  review?: {
+    status:
+      | "not_due"
+      | "complete"
+      | "incomplete_album"
+      | "other_office"
+      | "awaiting_announcement"
+      | "not_observed"
+      | "not_checked";
+    message: string;
+  };
 };
 export type FacebookLibraryStatus = {
   running: boolean;
@@ -142,6 +154,13 @@ export type FacebookLibraryData = FacebookLibraryStatus & {
     photoComplete: boolean;
     bothPhotoComplete?: boolean;
     stages?: FacebookLibraryStage[];
+    sourceContext?: {
+      offices: string[];
+      otherOfficeProperties: number;
+      total: number;
+      scope: "other_office" | "mixed" | "local_or_unknown";
+      message: string;
+    };
     downloadedPhotos: number;
     expectedPhotos: number | null;
     eligibleAlbums: number;

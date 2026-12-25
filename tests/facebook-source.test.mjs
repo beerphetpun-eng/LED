@@ -114,6 +114,9 @@ test("shared sync fills an album once and two properties read the same files wit
     await source.refresh(true, "2020-10-29");
     assert.equal(index.checkedAt, checkedAt);
     assert.ok(index.discovery["2020-10-29"].checkedAt);
+    assert.ok(index.discovery["2020-10-29"].stages.announcement.checkedAt);
+    assert.ok(index.discovery["2020-10-29"].stages.result.checkedAt);
+    assert.ok(index.albums[0].publishedAt);
     const before = visits;
     const propertyA = await source.forProperty({
       auctionDates: ["29/10/2563"],
@@ -139,19 +142,38 @@ test("an unverified preview cannot overwrite a saved verified album count while 
   const url = "https://web.facebook.com/ledcm2/posts/first";
   const text = "ผลการขายทอดตลาดทรัพย์ ประจำวันที่ 29 ตุลาคม 2563";
   try {
-    for (const authoritative of [false, true]) {
+    for (const [authoritative, existingCount] of [
+      [false, 1],
+      [true, 1],
+      [true, 2],
+    ]) {
       await writeFile(path.join(directory, "fb-1-count.jpg"), "fixture");
+      if (existingCount === 2)
+        await writeFile(path.join(directory, "fb-2-count.jpg"), "fixture");
       let index = {
         posts: [],
+        discovery: {
+          "2020-10-29": {
+            stages: {
+              result: {
+                checkedAt: "2020-10-01T00:00:00Z",
+                visited: ["observed-post"],
+              },
+            },
+          },
+        },
         albums: [
           {
             albumKey: "pcb.900",
             url,
             text,
             publishedOn: "2020-10-29",
-            expectedPhotos: 1,
+            expectedPhotos: existingCount,
             photoCountVerified: true,
-            images: [{ photoId: "1", url: "/evidence/fb-1-count.jpg" }],
+            images: Array.from({ length: existingCount }, (_, i) => ({
+              photoId: String(i + 1),
+              url: `/evidence/fb-${i + 1}-count.jpg`,
+            })),
           },
         ],
       };
@@ -204,7 +226,17 @@ test("an unverified preview cannot overwrite a saved verified album count while 
       assert.equal(index.albums[0].photoCountVerified, true);
       assert.equal(index.albums[0].expectedPhotos, authoritative ? 2 : 1);
       assert.equal(index.albums[0].images.length, authoritative ? 2 : 1);
-      assert.equal(downloads, authoritative ? 1 : 0);
+      assert.equal(downloads, authoritative && existingCount === 1 ? 1 : 0);
+      if (authoritative) assert.ok(index.albums[0].publishedAt);
+      assert.ok(index.discovery["2020-10-29"].stages.result.checkedAt);
+      assert.equal(
+        index.discovery["2020-10-29"].stages.result.archiveCheckedAt,
+        "2020-10-01T00:00:00Z",
+      );
+      assert.equal(
+        index.discovery["2020-10-29"].stages.announcement,
+        undefined,
+      );
       assert.equal(
         index.posts.find((post) => post.url === url).photoCountVerified,
         true,
@@ -400,6 +432,10 @@ test("public post metadata restores full captions and exact photo counts without
     `);
     const posts = await readFacebookPosts(page);
     assert.equal(posts[0].publishedOn, "2026-11-09");
+    assert.equal(
+      posts[0].publishedAt,
+      new Date(story("900", "123", "x").creation_time * 1000).toISOString(),
+    );
     assert.match(posts[0].text, /5 พฤศจิกายน 2569/);
     assert.equal(posts[0].photoCountVerified, true);
     assert.equal(posts[0].expectedPhotos, 2);

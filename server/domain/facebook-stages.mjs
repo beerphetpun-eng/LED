@@ -33,8 +33,15 @@ export function missingFacebookStages(posts, dates, today, kind = null) {
   );
 }
 export function prioritizeFacebookStages(stages, discovery, today) {
-  const checked = ({ date, kind }) =>
-    Date.parse(discovery[date]?.stages?.[kind]?.checkedAt) || 0;
+  const checked = ({ date, kind }) => {
+    const stage = discovery[date]?.stages?.[kind];
+    return (
+      Date.parse(
+        stage?.archiveCheckedAt ||
+          (stage?.visited?.length ? stage.checkedAt : null),
+      ) || 0
+    );
+  };
   const distance = ({ date }) => Math.abs(Date.parse(date) - Date.parse(today));
   return [...stages].sort(
     (a, b) => checked(a) - checked(b) || distance(a) - distance(b),
