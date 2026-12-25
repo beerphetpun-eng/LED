@@ -6,6 +6,11 @@ import {
 } from "./catalog.mjs";
 import { facebookPropertyMatch } from "./facebook-property-match.mjs";
 import {
+  facebookSourceContext,
+  facebookSearchCheckedAt,
+  facebookStageReview,
+} from "./facebook-source-review.mjs";
+import {
   facebookAlbumComplete,
   facebookPhotoCoverage,
   facebookStageBuckets,
@@ -92,19 +97,30 @@ export function facebookLibraryGroups(
       const targets = properties.filter((property) =>
         propertyIds.has(property.id),
       );
+      const sourceContext = facebookSourceContext(targets);
       const stages = facebookStageBuckets(selected, group.date, today).map(
-        (stage) => ({
-          ...stage,
-          checkedAt:
-            index.discovery?.[group.date]?.stages?.[stage.kind]?.checkedAt ||
-            null,
-          mapping: mappingFor(
-            stage.posts,
-            targets,
-            indexes,
-            mapping[group.date]?.stages?.[stage.kind]?.checkedAt,
-          ),
-        }),
+        (stage) => {
+          const checkedAt = stage.required
+            ? facebookSearchCheckedAt(index, group.date, stage.kind)
+            : null;
+          return {
+            ...stage,
+            checkedAt,
+            review: facebookStageReview(
+              stage,
+              group.date,
+              today,
+              sourceContext,
+              checkedAt,
+            ),
+            mapping: mappingFor(
+              stage.posts,
+              targets,
+              indexes,
+              mapping[group.date]?.stages?.[stage.kind]?.checkedAt,
+            ),
+          };
+        },
       );
       const required = stages.filter((stage) => stage.required);
       const combined = mappingFor(
@@ -115,6 +131,7 @@ export function facebookLibraryGroups(
       );
       return {
         ...group,
+        sourceContext,
         checkedAt: index.discovery?.[group.date]?.checkedAt || null,
         properties: propertyIds.size,
         available: group.posts.some(

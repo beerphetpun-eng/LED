@@ -54,6 +54,7 @@ export function createCatalogHttp({
       facebookPropertySync: Boolean(facebook?.startProperty),
       gracefulRestart: Boolean(management?.service.supported()),
       facebookTwoStages: true,
+      facebookSourceReview: true,
       facebookAlbumCoverage: true,
       facebookPublicExactDates: true,
       facebookAuctionSchedule: true,

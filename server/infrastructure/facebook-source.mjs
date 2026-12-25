@@ -17,6 +17,7 @@ import {
   missingFacebookStages,
   prioritizeFacebookStages,
   facebookPropertyGroups,
+  requiredFacebookKinds,
 } from "../domain/facebook-stages.mjs";
 import {
   downloadFacebookAlbum,
@@ -138,6 +139,9 @@ export async function readFacebookMetadata(page) {
               .toISOString()
               .slice(0, 10)
           : null,
+        ...(post.created && {
+          publishedAt: new Date(post.created * 1000).toISOString(),
+        }),
         expectedPhotos: post.counts.size === 1 ? [...post.counts][0] : null,
         photos: [...post.photos],
       }));
@@ -233,6 +237,7 @@ export async function readFacebookPosts(page, includeReferences = false) {
         text: data?.text || post.text,
         publishedOn:
           data?.publishedOn || facebookPublishedDay(publicationLabel),
+        ...(data?.publishedAt && { publishedAt: data.publishedAt }),
         ...(data?.expectedPhotos && {
           expectedPhotos: data.expectedPhotos,
           photoCountVerified: true,
@@ -376,6 +381,9 @@ function rememberPosts(found, posts) {
           ? previous.text
           : post.text,
       publishedOn: post.publishedOn || previous?.publishedOn || null,
+      ...((post.publishedAt || previous?.publishedAt) && {
+        publishedAt: post.publishedAt || previous.publishedAt,
+      }),
       ...(verified !== undefined && { photoCountVerified: verified }),
       ...(expected !== undefined && { expectedPhotos: expected }),
       photoUrls: [
@@ -689,6 +697,7 @@ export function createFacebookSource(
               [kind]: {
                 visited: [...checked].slice(-250),
                 checkedAt: clock().toISOString(),
+                archiveCheckedAt: clock().toISOString(),
               },
             },
             checkedAt: clock().toISOString(),
@@ -750,8 +759,20 @@ export function createFacebookSource(
           completeAlbum({ ...known, images: priorImages }) &&
           preview.photoCountVerified &&
           preview.expectedPhotos === known.expectedPhotos
-        )
+        ) {
+          if (
+            preview.publishedAt &&
+            preview.publishedAt !== known.publishedAt
+          ) {
+            albums.set(known.albumKey || key, {
+              ...known,
+              publishedAt: preview.publishedAt,
+              publishedOn: preview.publishedOn,
+            });
+            await save();
+          }
           continue;
+        }
         let post = preview;
         if (
           !post.photoUrls?.length ||
@@ -814,6 +835,9 @@ export function createFacebookSource(
           url,
           text: post.text,
           publishedOn: post.publishedOn,
+          ...((post.publishedAt || known?.publishedAt) && {
+            publishedAt: post.publishedAt || known.publishedAt,
+          }),
           expectedPhotos,
           photoCountVerified,
           albumKey: key,
@@ -830,6 +854,9 @@ export function createFacebookSource(
             url: known?.url || url,
             text: post.text,
             publishedOn: post.publishedOn,
+            ...((post.publishedAt || known?.publishedAt) && {
+              publishedAt: post.publishedAt || known.publishedAt,
+            }),
             expectedPhotos,
             photoCountVerified,
             downloadedPhotos: priorImages.length,
@@ -853,6 +880,9 @@ export function createFacebookSource(
           url: known?.url || url,
           text: post.text,
           publishedOn: post.publishedOn,
+          ...((post.publishedAt || known?.publishedAt) && {
+            publishedAt: post.publishedAt || known.publishedAt,
+          }),
           expectedPhotos,
           photoCountVerified,
           downloadedPhotos: images.length,
@@ -872,6 +902,7 @@ export function createFacebookSource(
           {
             url: post.url,
             publishedOn: post.publishedOn,
+            ...(post.publishedAt && { publishedAt: post.publishedAt }),
             text: post.text,
             expectedPhotos: post.expectedPhotos,
             photoCountVerified: post.photoCountVerified,
@@ -880,12 +911,30 @@ export function createFacebookSource(
         ]);
       }
       if (!stopping) {
-        for (const date of requestedDates || [])
+        const checkedAt = clock().toISOString();
+        for (const date of targetDates) {
           discovery[date] = {
             ...discovery[date],
-            checkedAt: clock().toISOString(),
+            checkedAt,
+            stages: { ...discovery[date]?.stages },
           };
-        await save(requestedDate ? index.checkedAt : clock().toISOString());
+          for (const kind of requiredFacebookKinds(
+            date,
+            today,
+            requestedKind,
+          )) {
+            const previous = discovery[date].stages[kind] || {};
+            const archiveCheckedAt =
+              previous.archiveCheckedAt ||
+              (previous.visited?.length ? previous.checkedAt : null);
+            discovery[date].stages[kind] = {
+              ...previous,
+              ...(archiveCheckedAt && { archiveCheckedAt }),
+              checkedAt,
+            };
+          }
+        }
+        await save(requestedDate ? index.checkedAt : checkedAt);
         // Index each new shared photo for every property, without waiting for a details view.
         void caseIndex
           ?.rebuild?.([...albums.values()])

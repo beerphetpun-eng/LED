@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import type { CaseBox, FacebookResult } from "./catalog-types";
 import { EvidenceImage } from "./EvidenceImage";
+import { time } from "./catalog-api";
 import {
   facebookDay,
   facebookKindLabel,
@@ -18,7 +19,10 @@ function Post({
     <article className="facebook-post">
       <a href={post.url} target="_blank" rel="noreferrer">
         โพสต์{facebookKindLabel(post.match.kind)} · เผยแพร่{" "}
-        {facebookDay(post.publishedOn)} <ExternalLink size={13} />
+        {post.publishedAt
+          ? time(post.publishedAt)
+          : facebookDay(post.publishedOn)}{" "}
+        <ExternalLink size={13} />
       </a>
       <details>
         <summary>อ่านข้อความโพสต์</summary>

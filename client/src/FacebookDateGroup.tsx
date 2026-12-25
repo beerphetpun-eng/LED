@@ -73,6 +73,11 @@ export function FacebookDateGroup({
         <span>
           {group.properties} ทรัพย์ · {group.posts.length} โพสต์
         </span>
+        {Boolean(group.sourceContext?.otherOfficeProperties) && (
+          <span className="facebook-stage pending">
+            สำนักงานอื่น {group.sourceContext?.otherOfficeProperties} ทรัพย์
+          </span>
+        )}
         {group.stages?.map((stage) => (
           <span
             key={stage.kind}
@@ -96,6 +101,12 @@ export function FacebookDateGroup({
         )}
         {group.checkedAt && (
           <p className="small muted">ค้นล่าสุด {time(group.checkedAt)}</p>
+        )}
+        {group.sourceContext?.message && (
+          <p className="small inline-error">
+            {group.sourceContext.offices.join(" · ")} ·{" "}
+            {group.sourceContext.message}
+          </p>
         )}
         <div className="facebook-day-actions">
           <button
@@ -136,6 +147,14 @@ export function FacebookDateGroup({
                   )}{" "}
                   {facebookStageText(stage)}
                 </p>
+                {stage.review && !stage.photoComplete && stage.required && (
+                  <p
+                    className="small muted"
+                    data-facebook-review={stage.review.status}
+                  >
+                    {stage.review.message}
+                  </p>
+                )}
                 {stage.required ? (
                   <>
                     <p className="small">
@@ -150,6 +169,9 @@ export function FacebookDateGroup({
                       {stage.mapping.pendingPhotos
                         ? ` · รออ่าน/ตรวจ ${stage.mapping.pendingPhotos} รูป`
                         : ""}
+                    </p>
+                    <p className="small muted">
+                      ค้นรูปล่าสุด {time(stage.checkedAt || undefined)}
                     </p>
                     <p className="small muted">
                       จับคู่ล่าสุด {time(stage.mapping.checkedAt || undefined)}
@@ -188,7 +210,7 @@ export function FacebookDateGroup({
                 </div>
                 {stage.required && !stage.posts.length && (
                   <p className="muted">
-                    ยังไม่พบโพสต์{facebookKindLabel(stage.kind)}ที่ระบุวันที่นี้
+                    ยังไม่มีโพสต์{facebookKindLabel(stage.kind)}วันที่ตรงในคลัง
                   </p>
                 )}
                 {stage.posts.length > 0 && stage.mapping.unmatched > 0 && (
@@ -200,7 +222,10 @@ export function FacebookDateGroup({
                     key={post.albumKey || post.url}
                   >
                     <a href={post.url} target="_blank" rel="noreferrer">
-                      เผยแพร่ {facebookDay(post.publishedOn)}{" "}
+                      เผยแพร่{" "}
+                      {post.publishedAt
+                        ? time(post.publishedAt)
+                        : facebookDay(post.publishedOn)}{" "}
                       <ExternalLink size={13} />
                     </a>
                     <p className="small muted">
