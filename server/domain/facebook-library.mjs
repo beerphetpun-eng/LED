@@ -17,17 +17,19 @@ import {
 } from "./facebook-stages.mjs";
 export { facebookAlbumComplete } from "./facebook-stages.mjs";
 
-function mappingFor(posts, targets, indexes, checkedAt) {
+function mappingFor(posts, targets, indexes, checkedAt, knownMatches) {
   const urls = [
     ...new Set(posts.flatMap((post) => post.images.map((image) => image.url))),
   ];
-  const matched = new Set(
-    targets
-      .filter((property) =>
-        urls.some((url) => facebookPropertyMatch(indexes.get(url), property)),
-      )
-      .map((property) => property.id),
-  );
+  const matched =
+    knownMatches ??
+    new Set(
+      targets
+        .filter((property) =>
+          urls.some((url) => facebookPropertyMatch(indexes.get(url), property)),
+        )
+        .map((property) => property.id),
+    );
   return {
     total: targets.length,
     matched: matched.size,
@@ -123,11 +125,25 @@ export function facebookLibraryGroups(
         },
       );
       const required = stages.filter((stage) => stage.required);
+      const unmatchedByStage = stages.map(
+        (stage) =>
+          new Set(
+            stage.mapping.unmatchedProperties.map((property) => property.id),
+          ),
+      );
+      const combinedMatches = new Set(
+        targets
+          .filter((property) =>
+            unmatchedByStage.some((unmatched) => !unmatched.has(property.id)),
+          )
+          .map((property) => property.id),
+      );
       const combined = mappingFor(
         selected,
         targets,
         indexes,
         mapping[group.date]?.checkedAt,
+        combinedMatches,
       );
       return {
         ...group,
