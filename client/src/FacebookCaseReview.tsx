@@ -39,7 +39,7 @@ type Review = {
 const labels: Record<ReviewStatus, string> = {
   matched: "จับคู่รูปกับทรัพย์ได้",
   needs_ocr_review: "มีโพสต์แล้ว · ยังต้องตรวจเลขคดี",
-  missing_posts: "ยังไม่มีโพสต์ตรงวันประมูล",
+  missing_posts: "ยังไม่พบโพสต์ตรงวันประมูล",
   awaiting_announcement: "รอประกาศนัดอนาคต",
   processing: "กำลังอ่านรูปในคลัง",
   invalid_case: "ต้องตรวจรูปแบบเลขคดี",
@@ -61,9 +61,12 @@ export function FacebookCaseReview({
   const [loading, setLoading] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
+    if (!expanded) return;
     let disposed = false;
     let active = false;
+    const controller = new AbortController();
     const load = async () => {
       if (active) return;
       active = true;
@@ -71,11 +74,24 @@ export function FacebookCaseReview({
       try {
         const health = await api<{
           capabilities: { facebookCaseReview?: boolean };
-        }>("/health");
+        }>(
+          "/health",
+          "GET",
+          undefined,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        );
         if (!disposed)
           setAvailable(Boolean(health.capabilities.facebookCaseReview));
-        if (!health.capabilities.facebookCaseReview) return;
-        const report = await api<Review>("/facebook/cases/review");
+        if (!health.capabilities.facebookCaseReview) {
+          if (!disposed) setExpanded(false);
+          return;
+        }
+        const report = await api<Review>(
+          "/facebook/cases/review",
+          "GET",
+          undefined,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
+        );
         if (!disposed) {
           setData(report);
           setError("");
@@ -94,9 +110,10 @@ export function FacebookCaseReview({
     const timer = setInterval(() => void load(), 30000);
     return () => {
       disposed = true;
+      controller.abort();
       clearInterval(timer);
     };
-  }, [revision, refresh]);
+  }, [revision, refresh, expanded]);
   const items =
     data?.items.filter(
       (item) =>
@@ -107,9 +124,12 @@ export function FacebookCaseReview({
           .toLowerCase()
           .includes(query.toLowerCase()),
     ) || [];
-  if (!available) return null;
+  if (available === false) return null;
   return (
-    <details className="facebook-case-review">
+    <details
+      className="facebook-case-review"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
       <summary>
         ตรวจการจับคู่เลขคดีทุกทรัพย์{" "}
         {data

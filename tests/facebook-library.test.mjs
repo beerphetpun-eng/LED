@@ -73,6 +73,51 @@ test("all property dates include hidden records and photo completeness is indepe
   assert.equal(unmatched.mapping.unmatchedProperties[0].id, p.id);
 });
 
+test("combined mapping reuses independent stage matches while deduplicating pending images and preserving E", () => {
+  const pending = { photoId: "3", url: "/evidence/fb-3-shared.jpg" };
+  const make = (kind, id) => ({
+    albumKey: `pcb.${id}`,
+    url: `post${id}`,
+    text: `${kind === "announcement" ? "บัญชี" : "ผลการ"}ขายทอดตลาดทรัพย์ วันที่ 24 ธันวาคม 2569`,
+    publishedOn: kind === "announcement" ? "2026-12-23" : "2026-12-25",
+    images: [{ photoId: id, url: `/evidence/fb-${id}-shared.jpg` }, pending],
+  });
+  const properties = [1, 2, 3].map((id) => ({
+    id: String(id),
+    caseNumber: `ผบE.${id} / 2566`,
+    auctionDates: ["24/12/2569"],
+  }));
+  const indexes = new Map(
+    [1, 2].map((id) => [
+      `/evidence/fb-${id}-shared.jpg`,
+      { column: { [`ผบE${id}/66`]: [{ x: 0, y: 0, width: 1, height: 1 }] } },
+    ]),
+  );
+  const group = facebookLibraryGroups(
+    { albums: [make("announcement", "1"), make("result", "2")] },
+    properties,
+    "2026-12-25",
+    indexes,
+  )[0];
+  assert.deepEqual(
+    group.stages.map((stage) => stage.mapping.matched),
+    [1, 1],
+  );
+  assert.equal(group.mapping.matched, 2);
+  assert.equal(group.mapping.unmatched, 1);
+  assert.equal(group.mapping.pendingPhotos, 1);
+  assert.equal(group.mapping.complete, false);
+  assert.equal(group.mapping.unmatchedProperties[0].caseNumber, "ผบE.3 / 2566");
+  const two = facebookLibraryGroups(
+    { albums: [make("announcement", "1"), make("result", "2")] },
+    properties.slice(0, 2),
+    "2026-12-25",
+    indexes,
+  )[0];
+  assert.equal(two.mapping.matched, 2);
+  assert.equal(two.mapping.complete, false);
+});
+
 test("orphan pruning retains shared originals and unknown caption dates and includes hidden properties", () => {
   const album = (date, url) => ({
     url: date,

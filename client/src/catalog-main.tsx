@@ -172,6 +172,7 @@ function App() {
     }),
     [loading, setLoading] = useState(true);
   const filtersRef = useRef(filters),
+    tabRef = useRef(tab),
     tagRequest = useRef(0),
     tagWriteVersion = useRef(0),
     requestNumber = useRef(0),
@@ -181,6 +182,7 @@ function App() {
     userWriteVersion = useRef(0),
     selectedId = useRef<string | null>(null);
   filtersRef.current = filters;
+  tabRef.current = tab;
   selectedId.current = selected?.id || null;
   async function report<T>(label: string, fn: () => Promise<T>) {
     setBusy(label);
@@ -357,7 +359,8 @@ function App() {
       void loadSync()
         .then(async (s) => {
           if (n % 3 === 0) void loadTags().catch(() => {});
-          if (++n % 3 === 0 || !s.runtime.running) {
+          const refreshCatalog = ++n % 3 === 0 || !s.runtime.running;
+          if (tabRef.current === "explore" && refreshCatalog) {
             await loadLibrary();
             const id = selectedId.current;
             if (id) {
@@ -396,6 +399,7 @@ function App() {
     } catch {
       // Filtering still works when storage is disabled or full.
     }
+    if (tab !== "explore") return;
     const timer = setTimeout(() => {
       void loadLibrary().catch((e) => {
         setLoading(false);
@@ -403,7 +407,7 @@ function App() {
       });
     }, 250);
     return () => clearTimeout(timer);
-  }, [filters]);
+  }, [filters, tab]);
   useEffect(() => {
     try {
       localStorage.setItem("land-radar-map-labels", JSON.stringify(mapLabels));
