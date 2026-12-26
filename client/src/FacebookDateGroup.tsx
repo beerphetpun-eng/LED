@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OfficialAuctionReports } from "./OfficialAuctionReports";
 import {
   CheckCircle2,
   CircleDashed,
@@ -78,6 +79,17 @@ export function FacebookDateGroup({
             สำนักงานอื่น {group.sourceContext?.otherOfficeProperties} ทรัพย์
           </span>
         )}
+        {Boolean(group.officialReports?.length) && (
+          <span className="facebook-stage">
+            เว็บกรม: ยืนยัน{" "}
+            {
+              group.officialReports!.filter(
+                (report) => report.status === "matched",
+              ).length
+            }
+            /{group.officialReports!.length} ทรัพย์
+          </span>
+        )}
         {group.stages?.map((stage) => (
           <span
             key={stage.kind}
@@ -96,6 +108,11 @@ export function FacebookDateGroup({
         ))}
       </summary>
       <div className="facebook-date-content">
+        <OfficialAuctionReports
+          reports={group.officialReports}
+          onImage={onImage}
+          onProperty={onProperty}
+        />
         {!group.stages && (
           <p role="status">รอ backend รุ่นที่แยกชุดประกาศและผลประมูล</p>
         )}

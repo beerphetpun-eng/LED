@@ -10,6 +10,7 @@ import {
   facebookSearchCheckedAt,
   facebookStageReview,
 } from "./facebook-source-review.mjs";
+import { retainedAuctionReports } from "./auction-reports.mjs";
 import {
   facebookAlbumComplete,
   facebookPhotoCoverage,
@@ -148,6 +149,11 @@ export function facebookLibraryGroups(
       return {
         ...group,
         sourceContext,
+        officialReports: targets.flatMap((property) =>
+          retainedAuctionReports(property.auctionReports, property)
+            .filter((report) => report.date === group.date)
+            .map((report) => ({ ...report, propertyId: property.id })),
+        ),
         checkedAt: index.discovery?.[group.date]?.checkedAt || null,
         properties: propertyIds.size,
         available: group.posts.some(

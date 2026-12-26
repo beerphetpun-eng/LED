@@ -21,6 +21,7 @@ import type {
 } from "./catalog-types";
 import { EvidenceImage } from "./EvidenceImage";
 import { FacebookPropertyPhotos } from "./FacebookPropertyPhotos";
+import { OfficialAuctionReports } from "./OfficialAuctionReports";
 import { facebookDay } from "./facebook-view";
 import { mapParcels, money, time, today, auctionDay } from "./catalog-api";
 import { approximateLocation } from "./approximate-location";
@@ -662,6 +663,10 @@ export function PropertyDetails({
                 )}
               </div>
             ))}
+            <OfficialAuctionReports
+              reports={p.auctionReports}
+              onImage={onImage}
+            />
             <section className="facebook">
               <div className="facebook-detail-heading">
                 <h3>ประกาศและผลการขายจาก Facebook</h3>

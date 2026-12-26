@@ -1908,3 +1908,28 @@ footer {
     display: none;
   }
 }
+/* Official report evidence retains its own source and coverage state. */
+.official-auction-reports {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.official-auction-report {
+  min-width: 0;
+  padding-block: 10px;
+  border-top: 1px solid #e2e8f0;
+  overflow-wrap: anywhere;
+}
+.official-report-image {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.official-report-image img {
+  width: 100%;
+  height: auto;
+}

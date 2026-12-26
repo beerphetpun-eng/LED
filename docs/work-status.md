@@ -1,6 +1,13 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-25. No active agent task. Latest task complete: audit all missing Facebook sets, recover24December results, and fix source-status clarity and library read performance.
+Updated 2026-12-26. Active task: retrieve official announcements/results for19October,9November,30November and21December2569 from the correct originating offices.
+
+## Active task — retrieve four other-office auction dates
+
+- User explicitly requests actually retrieving the four remaining past dates, not another explanation of their source-office mismatch. Identify the underlying properties/cases and search verified public originating-office channels, including official LED reports when relevant. Retrieve and bind only exact-date/type/office/case evidence; keep source identity honest if it is not Facebook. Do not guess accounts/post IDs or attach ChiangMai photos to bankruptcy-office cases.
+- Temporary302minute heartbeat90487767-d43f-4ba5-9fc2-92fd6b2f082e created in this chat; no usage limit recorded. Delete and verify its file absent on completion/cancellation. Initial mainff24a5e, only the previously blocked four fixture images remain untracked under server/server; do not retry their deletion or stage them.
+- Initial state: LED sync idle, existing Facebook job for19October running on the configured ChiangMai source. Preserve this job; do not restart/duplicate it. Prior records identify bankruptcy offices1/6 with Bangkok sale locations; prior ledcm2-only lookup did not establish whether owning-office posts exist. Search actual official channels and inspect exact case identities before any adapter changes.
+- Plan: read target records and private source baseline; discover official accounts/report links from primary government navigation; inspect observed exact-date posts/documents, including both announcement and result; add controlled adapter/domain tests before live changes; retrieve/map exact material, preserve originals/user notes/tags/quota; test/build/format, branch/commit/push/merge/CI and normal managed deployment if code is needed. If an authoritative source is unavailable or requires access the user has not provided, record the concrete limit and the actual checks; do not claim absence from search failure alone. Routine source gaps do not keep an agent loop active after feasible retrieval/audit work is complete.
 
 ## Completed task — all missing Facebook sets audit
 

@@ -144,6 +144,29 @@ export type FacebookLibraryStatus = {
   nextDailyAt?: string | null;
   lastError?: string | null;
 };
+export type AuctionReport = {
+  date: string;
+  status: "matched" | "conflict" | "not_observed";
+  sourceUrl: string;
+  checkedAt: string;
+  lastCheckedAt?: string;
+  latestStatus?: "not_observed";
+  propertyId?: string;
+  identity: {
+    caseNumber: string;
+    court: string;
+    deed: string;
+    plaintiff: string;
+  };
+  records: {
+    date: string;
+    outcome: string;
+    reportedAppraisal: number | null;
+    reportedSalePrice: number | null;
+    screenshotUrl: string;
+    sha256: string;
+  }[];
+};
 export type FacebookLibraryData = FacebookLibraryStatus & {
   groups: {
     date: string | null;
@@ -153,6 +176,7 @@ export type FacebookLibraryData = FacebookLibraryStatus & {
     checkedAt: string | null;
     photoComplete: boolean;
     bothPhotoComplete?: boolean;
+    officialReports?: AuctionReport[];
     stages?: FacebookLibraryStage[];
     sourceContext?: {
       offices: string[];
@@ -231,6 +255,7 @@ export type Property = {
   lastSeen: string;
   syncCount: number;
   facebook?: FacebookResult;
+  auctionReports?: AuctionReport[];
 };
 export type Province = {
   code: string;
