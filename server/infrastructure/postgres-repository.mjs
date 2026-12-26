@@ -13,6 +13,11 @@ import {
 } from "../domain/facebook-library.mjs";
 import { auctionISO } from "../domain/catalog.mjs";
 import {
+  auctionReportIdentity,
+  retainedAuctionReports,
+  sameAuctionReportIdentity,
+} from "../domain/auction-reports.mjs";
+import {
   defaultSettings,
   emptyUser,
   shouldExpire,
@@ -349,6 +354,11 @@ export async function upsertProperty(source, runId) {
           };
     if (source.status !== "failed")
       merged = mergeComponents(old?.source, merged);
+    if (old?.source.auctionReports)
+      merged.auctionReports = retainedAuctionReports(
+        old.source.auctionReports,
+        merged,
+      );
     // Expiration runs after the full extraction, when all bundled rows are known.
     merged = withPricing(merged);
     if (merged.deed && !missingParcelDeeds(merged).length)
@@ -375,6 +385,14 @@ export async function upsertProperty(source, runId) {
 function hydrate(row) {
   return {
     ...withPricing(row.source),
+    ...(row.source.auctionReports
+      ? {
+          auctionReports: retainedAuctionReports(
+            row.source.auctionReports,
+            row.source,
+          ),
+        }
+      : {}),
     auctionDates: combinedAuctionDates(row.source),
     user: { ...emptyUser(), ...row.user_data },
     tag: row.tag_id ? { id: row.tag_id, name: row.tag_name } : null,
@@ -469,6 +487,59 @@ export async function updateSource(id, patch) {
   } catch (e) {
     await client.query("ROLLBACK");
     throw e;
+  } finally {
+    client.release();
+  }
+}
+export async function saveAuctionReports(id, identity, reports) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const old = (
+      await client.query(
+        "SELECT source FROM land_radar.properties WHERE id=$1 FOR UPDATE",
+        [id],
+      )
+    ).rows[0]?.source;
+    if (
+      !old ||
+      !sameAuctionReportIdentity(identity, auctionReportIdentity(old))
+    )
+      throw Error("ข้อมูลคดีเปลี่ยนไประหว่างดึงรายงาน กรุณาตรวจใหม่");
+    const retained = retainedAuctionReports(old.auctionReports, old);
+    const next = new Map(retained.map((report) => [report.date, report]));
+    for (const report of retainedAuctionReports(reports, old)) {
+      const previous = next.get(report.date);
+      next.set(
+        report.date,
+        previous?.status === "matched" && report.status === "not_observed"
+          ? {
+              ...previous,
+              lastCheckedAt: report.checkedAt,
+              latestStatus: "not_observed",
+            }
+          : report,
+      );
+    }
+    const merged = {
+      ...old,
+      auctionReports: [...next.values()].sort((a, b) =>
+        b.date.localeCompare(a.date),
+      ),
+    };
+    await queueFiles(
+      client,
+      files([old, reports]).filter((url) => !files(merged).includes(url)),
+    );
+    await client.query(
+      "UPDATE land_radar.properties SET source=$2 WHERE id=$1",
+      [id, JSON.stringify(merged)],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    await queueFiles(client, files(reports));
+    throw error;
   } finally {
     client.release();
   }
