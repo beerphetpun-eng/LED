@@ -54,7 +54,10 @@ export function parseAuctionReport(cells) {
   const date = auctionISO(cells[0].replaceAll("-", "/"));
   if (!date) return null;
   const amount = (text) =>
-    /^[\d,]+(?:\.\d+)?$/.test(text) ? Number(text.replaceAll(",", "")) : null;
+    /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text) &&
+    Number.isFinite(Number(text.replaceAll(",", "")))
+      ? Number(text.replaceAll(",", ""))
+      : null;
   return {
     date,
     court: cells[1],
@@ -108,6 +111,7 @@ export function selectAuctionReports(
 }
 
 export function retainedAuctionReports(reports, property) {
+  if (!Array.isArray(reports) || !reports.length) return [];
   const identity = auctionReportIdentity(property);
   const schedule = new Set((property.auctionDates || []).map(auctionISO));
   return (reports || []).filter(
