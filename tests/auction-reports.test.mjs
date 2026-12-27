@@ -218,3 +218,41 @@ test("official adapter submits the source form, validates headers and captures t
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a partial report capture failure queues unused evidence and never saves incomplete results", async () => {
+  let saved = false,
+    closed = false;
+  const queued = [];
+  const retrieve = createAuctionReportRetrieval({
+    repository: {
+      getProperty: async () => property,
+      saveAuctionReports: async () => {
+        saved = true;
+      },
+      queueAuctionReportFiles: async (files) => queued.push(...files),
+    },
+    source: {
+      open: async () => ({
+        search: async () => ({
+          url: "https://asset.led.go.th/report/reports.asp",
+          rows: [row, row.map((v, i) => (i === 7 ? "ขายได้" : v))],
+          capture: async (index) => {
+            if (index === 1) throw Error("capture failed");
+            return { screenshotUrl: "/evidence/partial.png", sha256: "hash" };
+          },
+        }),
+        close: async () => {
+          closed = true;
+        },
+      }),
+    },
+    clock: () => new Date("2026-12-27T01:00:00Z"),
+  });
+  await assert.rejects(
+    retrieve({ ids: [property.id], dates: ["2026-11-30"] }),
+    /capture failed/,
+  );
+  assert.equal(saved, false);
+  assert.equal(closed, true);
+  assert.equal(queued[0].screenshotUrl, "/evidence/partial.png");
+});

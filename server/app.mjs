@@ -25,6 +25,10 @@ import { createTagService } from "./application/tag-service.mjs";
 import { randomUUID } from "node:crypto";
 import { createMaintenanceService } from "./application/maintenance-service.mjs";
 import { loadManagementToken } from "./infrastructure/management-token.mjs";
+import { createAuctionReportSource } from "./infrastructure/auction-report-source.mjs";
+import { createAuctionReportRetrieval } from "./application/auction-report-retrieval.mjs";
+import { createAuctionReportWorkflow } from "./application/auction-report-workflow.mjs";
+import { createPublicHosting } from "./infrastructure/public-hosting.mjs";
 const remoteAccess = await readFile(
   new URL("./data/remote-access.json", import.meta.url),
   "utf8",
@@ -122,6 +126,17 @@ const facebook = createFacebookWorkflow({
   files: createEvidenceStore(evidencePath),
 });
 await facebook.init();
+const officialSource = createAuctionReportSource({ evidencePath });
+const officialReports = createAuctionReportWorkflow({
+  repository: db,
+  source: officialSource,
+  retrieve: createAuctionReportRetrieval({
+    repository: db,
+    source: officialSource,
+  }),
+  available: async () => !sync.busy && !(await facebook.status()).running,
+});
+await officialReports.init();
 const managementToken = await loadManagementToken(
   new URL("./data/management-token", import.meta.url),
 ).catch((error) => {
@@ -135,6 +150,9 @@ const maintenance = createMaintenanceService({
     [
       sync.busy ? "ซิงค์/รีเฟรชทรัพย์" : null,
       (await facebook.status()).running ? "Facebook" : null,
+      officialReports.status().running || officialReports.status().checking
+        ? "ผลประมูลเว็บกรม"
+        : null,
     ].filter(Boolean),
   restart: async () => {
     console.error("Local management: graceful restart requested.");
@@ -155,6 +173,10 @@ const app = createCatalogHttp({
   sync,
   geography,
   facebook,
+  officialReports,
+  hosting: createPublicHosting(
+    new URL("./data/public-url.txt", import.meta.url),
+  ),
   caseReview: createFacebookCaseReview({
     repository: db,
     verifyIndexes: async (indexes) =>
@@ -177,6 +199,7 @@ const server = app.listen(5080, "127.0.0.1", (error) => {
   console.log("Land Radar: http://127.0.0.1:5080");
   sync.schedule();
   facebook.scheduleIndex();
+  officialReports.schedule();
   if (process.argv.includes("--open"))
     execFile(
       "explorer.exe",
@@ -191,15 +214,17 @@ async function stop(restarting = false) {
   stopping = true;
   sync.pauseSchedule();
   facebook.pauseSchedule();
+  officialReports.pauseSchedule();
   if (restarting) {
     await maintenance.drainWrites();
-    await Promise.all([sync.wait(), facebook.wait()]);
+    await Promise.all([sync.wait(), facebook.wait(), officialReports.wait()]);
   }
   const drained = new Promise((resolve) => server.close(resolve));
   await Promise.all([
     sync.stop(),
     browser.close(),
     facebook.stopIndex(),
+    officialReports.stop(),
     facebookCases.stop(),
   ]);
   await drained;

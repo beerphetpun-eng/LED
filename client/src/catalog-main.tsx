@@ -52,12 +52,17 @@ import {
   type PropertyPin,
 } from "./PropertyMarkers";
 import { SyncPanel } from "./SyncPanel";
-import { GeocodingPanel, RetentionPanel } from "./SyncOperations";
+import {
+  GeocodingPanel,
+  RetentionPanel,
+  PublicHostingPanel,
+} from "./SyncOperations";
 import { PropertyDetails } from "./PropertyDetails";
 import { EvidenceImage } from "./EvidenceImage";
 import { AlertMenu } from "./AlertMenu";
 import { PropertyTable } from "./PropertyTable";
 import { FacebookLibrary } from "./FacebookLibrary";
+import { OfficialReportSchedule } from "./OfficialAuctionReports";
 import "leaflet/dist/leaflet.css";
 import "./catalog.css";
 const emptyLibrary: Library = {
@@ -694,6 +699,7 @@ function App() {
               role="tabpanel"
               aria-labelledby="sync-facebook-tab"
             >
+              <OfficialReportSchedule status={sync?.officialReports} />
               {sync?.facebookLibrary && (
                 <FacebookLibrary
                   status={sync.facebookLibrary}
@@ -713,6 +719,7 @@ function App() {
             role="tabpanel"
             aria-labelledby="sync-settings-tab"
           >
+            <PublicHostingPanel hosting={sync?.hosting} />
             <section className="sync-strip">
               <div>
                 <span

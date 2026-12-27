@@ -120,3 +120,67 @@ export function retainedAuctionReports(reports, property) {
       sameAuctionReportIdentity(report.identity, identity),
   );
 }
+
+export function pendingAuctionReportDates(property, today = bangkokDay()) {
+  const confirmed = new Set(
+    retainedAuctionReports(property.auctionReports, property)
+      .filter((report) => report.status === "matched")
+      .map((report) => report.date),
+  );
+  return [
+    ...new Set((property.auctionDates || []).map(auctionISO).filter(Boolean)),
+  ]
+    .filter((date) => date <= today && !confirmed.has(date))
+    .sort();
+}
+
+export function auctionReportPlan(
+  properties,
+  attempts = {},
+  today = bangkokDay(),
+) {
+  const pending = [],
+    due = [],
+    unverifiable = [];
+  for (const property of properties) {
+    const dates = pendingAuctionReportDates(property, today);
+    if (!dates.length) continue;
+    const identity = auctionReportIdentity(property);
+    if (!identity) {
+      unverifiable.push(property.id);
+      continue;
+    }
+    const signature = JSON.stringify(identity);
+    const item = { id: property.id, identity, signature, dates };
+    pending.push(item);
+    const attempt = attempts[property.id];
+    const checkedToday = retainedAuctionReports(
+      property.auctionReports,
+      property,
+    )
+      .filter((report) => {
+        const time = new Date(report.lastCheckedAt || report.checkedAt);
+        return Number.isFinite(time.getTime()) && bangkokDay(time) === today;
+      })
+      .map((report) => report.date);
+    if (
+      (attempt?.day === today &&
+        attempt.signature === signature &&
+        dates.every((date) => attempt.dates.includes(date))) ||
+      dates.every((date) => checkedToday.includes(date))
+    )
+      continue;
+    due.push({
+      ...item,
+      knownMissing: Boolean(property.auctionReports?.length),
+      previousAt: attempt?.at || "",
+    });
+  }
+  due.sort(
+    (a, b) =>
+      Number(b.knownMissing) - Number(a.knownMissing) ||
+      a.previousAt.localeCompare(b.previousAt) ||
+      a.id.localeCompare(b.id),
+  );
+  return { pending, due, unverifiable };
+}

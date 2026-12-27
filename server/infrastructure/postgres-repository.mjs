@@ -491,6 +491,9 @@ export async function updateSource(id, patch) {
     client.release();
   }
 }
+export async function queueAuctionReportFiles(records) {
+  await queueFiles(pool, files(records));
+}
 export async function saveAuctionReports(id, identity, reports) {
   const client = await pool.connect();
   try {
@@ -510,6 +513,7 @@ export async function saveAuctionReports(id, identity, reports) {
     const next = new Map(retained.map((report) => [report.date, report]));
     for (const report of retainedAuctionReports(reports, old)) {
       const previous = next.get(report.date);
+      const attempts = (previous?.attempts || (previous ? 1 : 0)) + 1;
       next.set(
         report.date,
         previous?.status === "matched" && report.status === "not_observed"
@@ -517,8 +521,9 @@ export async function saveAuctionReports(id, identity, reports) {
               ...previous,
               lastCheckedAt: report.checkedAt,
               latestStatus: "not_observed",
+              attempts,
             }
-          : report,
+          : { ...report, attempts },
       );
     }
     const merged = {

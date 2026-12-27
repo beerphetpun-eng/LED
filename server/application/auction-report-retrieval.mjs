@@ -1,6 +1,7 @@
 import {
   auctionReportIdentity,
   selectAuctionReports,
+  pendingAuctionReportDates,
 } from "../domain/auction-reports.mjs";
 import { bangkokDay } from "../domain/catalog.mjs";
 
@@ -9,7 +10,10 @@ export function createAuctionReportRetrieval({
   source,
   clock = () => new Date(),
 }) {
-  return async function retrieve({ ids, dates }) {
+  return async function retrieve(
+    { ids, dates, skipConfirmed = false },
+    suppliedSession,
+  ) {
     if (
       !Array.isArray(dates) ||
       !dates.length ||
@@ -31,7 +35,8 @@ export function createAuctionReportRetrieval({
     )
       throw Error("ไม่พบทรัพย์หรือข้อมูลยืนยันคดีไม่ครบ");
     const results = [];
-    const session = await source.open();
+    const captured = [];
+    const session = suppliedSession || (await source.open());
     try {
       const queries = new Map();
       for (const property of properties) {
@@ -44,17 +49,27 @@ export function createAuctionReportRetrieval({
         const selected = selectAuctionReports(
           report.rows,
           property,
-          dates,
+          skipConfirmed
+            ? dates.filter((date) =>
+                pendingAuctionReportDates(
+                  property,
+                  bangkokDay(clock()),
+                ).includes(date),
+              )
+            : dates,
           bangkokDay(clock()),
         );
         const saved = [];
         for (const selectedDate of selected) {
           const records = [];
-          for (const match of selectedDate.matches)
+          for (const match of selectedDate.matches) {
+            const evidence = await report.capture(match.index);
+            captured.push(evidence);
             records.push({
               ...match.row,
-              ...(await report.capture(match.index)),
+              ...evidence,
             });
+          }
           saved.push({
             date: selectedDate.date,
             status: selectedDate.status,
@@ -75,8 +90,15 @@ export function createAuctionReportRetrieval({
         });
       }
       return results;
+    } catch (error) {
+      try {
+        await repository.queueAuctionReportFiles?.(captured);
+      } catch {
+        throw Error(error.message + " · บันทึกคิวลบหลักฐานค้างไม่สำเร็จ");
+      }
+      throw error;
     } finally {
-      await session.close();
+      if (!suppliedSession) await session.close();
     }
   };
 }

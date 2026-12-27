@@ -3,6 +3,33 @@ import { MapPin, RefreshCw, Save } from "lucide-react";
 import { time } from "./catalog-api";
 import type { SyncResponse } from "./catalog-types";
 
+export function PublicHostingPanel({
+  hosting,
+}: {
+  hosting?: SyncResponse["hosting"];
+}) {
+  return (
+    <section
+      className="sync-panel public-hosting"
+      aria-label="ลิงก์สาธารณะปัจจุบัน"
+    >
+      <h2>เปิดเว็บจากภายนอก</h2>
+      {hosting?.publicUrl ? (
+        <a href={hosting.publicUrl} target="_blank" rel="noreferrer">
+          {hosting.publicUrl}
+        </a>
+      ) : (
+        <p>ยังไม่มีลิงก์สาธารณะ รอให้ Tunnel พร้อม</p>
+      )}
+      <p className="small muted">
+        ลิงก์ชั่วคราวอาจเปลี่ยนเมื่อเครื่องหรือ Tunnel เริ่มใหม่ เปิด
+        Open-Public.cmd บนเครื่องนี้เพื่อใช้ลิงก์ล่าสุด
+        เว็บใช้งานได้ขณะเครื่องและอินเทอร์เน็ตเปิดอยู่
+      </p>
+    </section>
+  );
+}
+
 export function GeocodingPanel({
   sync,
   busy,
