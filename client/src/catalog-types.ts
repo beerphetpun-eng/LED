@@ -145,6 +145,7 @@ export type FacebookLibraryStatus = {
   lastError?: string | null;
 };
 export type AuctionReport = {
+  attempts?: number;
   date: string;
   status: "matched" | "conflict" | "not_observed";
   sourceUrl: string;
@@ -287,11 +288,42 @@ export type Runtime = {
   geoTotal?: number;
 };
 export type SyncResponse = {
+  officialReports?: OfficialReportScheduleStatus | null;
+  hosting?: {
+    publicUrl: string | null;
+    updatedAt: string | null;
+    temporary: true;
+  } | null;
   settings: Settings;
   runtime: Runtime;
   alerts: SyncAlert[];
   facebookLibrary: FacebookLibraryStatus;
   lastCleanup?: { at: string; deleted: number };
+};
+export type OfficialReportScheduleStatus = {
+  enabled: boolean;
+  running: boolean;
+  checking: boolean;
+  lastBatchAt: string | null;
+  lastCompletedDay: string | null;
+  lastError: string | null;
+  retryAt: string | null;
+  nextCheckAt: string | null;
+  nextDailyAt: string;
+  pendingProperties: number;
+  pendingDates: number;
+  dueProperties: number;
+  unverifiableProperties: number;
+  failedProperties: number;
+  checkedProperties: number;
+  confirmedDates: number;
+  progress: {
+    startedAt: string;
+    done: number;
+    total: number;
+    caseNumber: string | null;
+  } | null;
+  waitingForSources: boolean;
 };
 export type SyncAlert = {
   id: string;

@@ -1,6 +1,13 @@
 # Land Radar work checkpoint
 
-Updated 2026-12-26. No active long task. Four other-office dates audited and available official evidence retrieved; one source result remains unconfirmed.
+Updated 2026-12-27. Active task: daily official report retrieval and startup/public-access reliability.
+
+## Active task — daily official results and startup recovery
+
+- User requests application-owned daily LED official result retrieval, retrying unconfirmed dates next cycle without manual commands; verify all completed code is committed/pushed and recover the allegedly offline website with boot startup. Preserve prices, manual notes/tags, confirmed evidence, Facebook/OCR state and LandsMaps quota. Use normal public source forms and the supported managed restart, never elevated process termination. Do not touch the previously denied untracked fixture files under server/server.
+- Temporary302minute heartbeat d13731b0-0303-447b-816c-51211547a1c1 created in this chat; no usage limit recorded. Delete it and verify automation.toml absent after completion. Starting main a2548be has no uncommitted tracked code, only the previously denied fixture directory untracked. Branch feat/daily-official-reports.
+- Initial diagnosis: machine booted27Dec21:32Bangkok; existing boot/logon/repeating scheduled task opened backend PID7372 at21:32:29 and Quick Tunnel at21:32:49. PostgreSQL running with Automatic startup; loopback5080 listening. The new temporary public URL differs from the prior session, so verify both health and old/new public endpoints before claiming a web outage or fixed hostname. Preserve current active source jobs and background owner.
+- Plan: verify public/startup/task settings and source runtime; add persistent daily official-result workflow with finite scoped batches, per-date retry/attempt history, visible status/errors and maintenance drain; run controlled tests before live source verification. Add practical access to the current public link without promising Quick Tunnel hostname stability. Run server tests/client build/format, isolated PostgreSQL and actual UI/local/public checks, then commit/push/verified merge and managed deployment. Record concrete limitations, clean up heartbeat, and mark complete.
 
 ## Completed task — retrieve four other-office auction dates
 

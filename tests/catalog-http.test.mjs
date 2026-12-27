@@ -29,6 +29,54 @@ function send(url, headers, method = "GET", body) {
   });
 }
 
+test("sync status exposes daily official progress and the current public link without starting work", async (t) => {
+  let statusCalls = 0;
+  const app = createCatalogHttp({
+    repository: {
+      getSettings: async () => ({}),
+      alerts: async () => [],
+      getState: async () => null,
+    },
+    sync: { status: () => ({ running: false }) },
+    facebook: { status: async () => ({ running: false }) },
+    officialReports: {
+      status: () => {
+        statusCalls++;
+        return {
+          enabled: true,
+          running: false,
+          pendingProperties: 3,
+          failedProperties: 1,
+        };
+      },
+    },
+    hosting: {
+      status: async () => ({
+        publicUrl: "https://current-example.trycloudflare.com",
+        temporary: true,
+      }),
+    },
+    root: tmpdir(),
+    evidencePath: tmpdir(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const response = await send(
+    `http://127.0.0.1:${server.address().port}/api/sync`,
+    {},
+  );
+  assert.equal(response.status, 200);
+  const value = await response.json();
+  assert.equal(value.officialReports.pendingProperties, 3);
+  assert.equal(value.officialReports.failedProperties, 1);
+  assert.equal(
+    value.hosting.publicUrl,
+    "https://current-example.trycloudflare.com",
+  );
+  assert.equal(statusCalls, 1);
+});
+
 test("Facebook date mapping is an explicit background action with validated dates", async (t) => {
   const dates = [];
   const app = createCatalogHttp({
