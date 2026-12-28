@@ -109,6 +109,9 @@ export function OfficialAuctionReports({
               >
                 <img
                   src={record.screenshotUrl}
+                  loading="lazy"
+                  width={1280}
+                  height={80}
                   alt={`แถวรายงานต้นฉบับ ${report.identity.caseNumber} ${facebookDay(report.date)}`}
                 />
                 <span>เปิดภาพแถวรายงานต้นฉบับ</span>
