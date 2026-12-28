@@ -14,6 +14,11 @@ export function PublicHostingPanel({
       aria-label="ลิงก์สาธารณะปัจจุบัน"
     >
       <h2>เปิดเว็บจากภายนอก</h2>
+      {hosting?.temporary === false && (
+        <p className="small">
+          ลิงก์ทางเข้าคงที่ · ใช้บุ๊กมาร์กนี้หลังเปิดเครื่องใหม่ได้
+        </p>
+      )}
       {hosting?.publicUrl ? (
         <a href={hosting.publicUrl} target="_blank" rel="noreferrer">
           {hosting.publicUrl}
@@ -22,10 +27,29 @@ export function PublicHostingPanel({
         <p>ยังไม่มีลิงก์สาธารณะ รอให้ Tunnel พร้อม</p>
       )}
       <p className="small muted">
-        ลิงก์ชั่วคราวอาจเปลี่ยนเมื่อเครื่องหรือ Tunnel เริ่มใหม่ เปิด
-        Open-Public.cmd บนเครื่องนี้เพื่อใช้ลิงก์ล่าสุด
+        {hosting?.temporary === false
+          ? "ระบบอัปเดตปลายทางให้อัตโนมัติ หน้าทางเข้าคงเดิม ส่วนแอปและข้อมูลยังทำงานบนเครื่องนี้"
+          : "ลิงก์ชั่วคราวอาจเปลี่ยนเมื่อเครื่องหรือ Tunnel เริ่มใหม่ เปิด Open-Public.cmd บนเครื่องนี้เพื่อใช้ลิงก์ล่าสุด"}{" "}
         เว็บใช้งานได้ขณะเครื่องและอินเทอร์เน็ตเปิดอยู่
       </p>
+      {hosting?.entry?.lastError && (
+        <p className="inline-error" role="alert">
+          {hosting.entry.lastError}
+        </p>
+      )}
+      {hosting?.entry?.publishedAt && (
+        <p className="small muted">
+          ยืนยันปลายทางล่าสุด {time(hosting.entry.publishedAt)}
+        </p>
+      )}
+      {hosting?.temporary === false && hosting.tunnelUrl && (
+        <details>
+          <summary>ลิงก์ตรงสำรอง</summary>
+          <a href={hosting.tunnelUrl} target="_blank" rel="noreferrer">
+            {hosting.tunnelUrl}
+          </a>
+        </details>
+      )}
     </section>
   );
 }

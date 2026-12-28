@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { installPortalHandshake } from "./portal-handshake";
 import { MapContainer, TileLayer, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import {
@@ -1379,4 +1380,5 @@ function App() {
     </div>
   );
 }
+installPortalHandshake();
 createRoot(document.getElementById("root")!).render(<App />);

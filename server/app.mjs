@@ -29,6 +29,9 @@ import { createAuctionReportSource } from "./infrastructure/auction-report-sourc
 import { createAuctionReportRetrieval } from "./application/auction-report-retrieval.mjs";
 import { createAuctionReportWorkflow } from "./application/auction-report-workflow.mjs";
 import { createPublicHosting } from "./infrastructure/public-hosting.mjs";
+import { loadStablePortal } from "./infrastructure/stable-portal.mjs";
+import { createStableEntryWorkflow } from "./application/stable-entry-workflow.mjs";
+import path from "node:path";
 const remoteAccess = await readFile(
   new URL("./data/remote-access.json", import.meta.url),
   "utf8",
@@ -137,6 +140,22 @@ const officialReports = createAuctionReportWorkflow({
   available: async () => !sync.busy && !(await facebook.status()).running,
 });
 await officialReports.init();
+const stablePortal = await loadStablePortal(path.join(root, "data")).catch(
+  async () => {
+    await db.recordCheck({
+      key: "stable-entry-config",
+      message: "อ่านการตั้งค่าลิงก์ทางเข้าคงที่ไม่สำเร็จ กรุณาตรวจการตั้งค่า",
+      retryable: false,
+      attempts: 1,
+    });
+    return null;
+  },
+);
+const stableEntry = createStableEntryWorkflow({
+  repository: db,
+  ...(stablePortal || {}),
+});
+await stableEntry.init();
 const managementToken = await loadManagementToken(
   new URL("./data/management-token", import.meta.url),
 ).catch((error) => {
@@ -153,6 +172,7 @@ const maintenance = createMaintenanceService({
       officialReports.status().running || officialReports.status().checking
         ? "ผลประมูลเว็บกรม"
         : null,
+      stableEntry.status().running ? "อัปเดตลิงก์สาธารณะ" : null,
     ].filter(Boolean),
   restart: async () => {
     console.error("Local management: graceful restart requested.");
@@ -176,6 +196,7 @@ const app = createCatalogHttp({
   officialReports,
   hosting: createPublicHosting(
     new URL("./data/public-url.txt", import.meta.url),
+    { entryStatus: stableEntry.status },
   ),
   caseReview: createFacebookCaseReview({
     repository: db,
@@ -200,6 +221,7 @@ const server = app.listen(5080, "127.0.0.1", (error) => {
   sync.schedule();
   facebook.scheduleIndex();
   officialReports.schedule();
+  stableEntry.schedule();
   if (process.argv.includes("--open"))
     execFile(
       "explorer.exe",
@@ -215,9 +237,15 @@ async function stop(restarting = false) {
   sync.pauseSchedule();
   facebook.pauseSchedule();
   officialReports.pauseSchedule();
+  stableEntry.pauseSchedule();
   if (restarting) {
     await maintenance.drainWrites();
-    await Promise.all([sync.wait(), facebook.wait(), officialReports.wait()]);
+    await Promise.all([
+      sync.wait(),
+      facebook.wait(),
+      officialReports.wait(),
+      stableEntry.wait(),
+    ]);
   }
   const drained = new Promise((resolve) => server.close(resolve));
   await Promise.all([
@@ -225,6 +253,7 @@ async function stop(restarting = false) {
     browser.close(),
     facebook.stopIndex(),
     officialReports.stop(),
+    stableEntry.stop(),
     facebookCases.stop(),
   ]);
   await drained;

@@ -7,3 +7,13 @@ export function publicTunnelUrl(value) {
     ? text.replace(/\/$/, "").toLowerCase()
     : null;
 }
+
+export function stablePortalUrl(settings) {
+  if (
+    !settings ||
+    !/^[a-z0-9-]+$/i.test(settings.owner) ||
+    !/^[a-z0-9_-]+$/i.test(settings.repo)
+  )
+    return null;
+  return `https://${settings.owner.toLowerCase()}.github.io/${settings.repo}/`;
+}
