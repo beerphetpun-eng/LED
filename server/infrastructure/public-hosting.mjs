@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { publicTunnelUrl } from "../../shared/public-url.mjs";
 
-export function createPublicHosting(file) {
+export function createPublicHosting(file, { entryStatus = () => null } = {}) {
   return {
     async status() {
       try {
@@ -9,14 +9,24 @@ export function createPublicHosting(file) {
           readFile(file, "utf8"),
           stat(file),
         ]);
+        const entry = entryStatus();
         return {
-          publicUrl: publicTunnelUrl(value),
+          publicUrl: entry?.entryUrl || publicTunnelUrl(value),
+          tunnelUrl: publicTunnelUrl(value),
+          entry,
           updatedAt: info.mtime.toISOString(),
-          temporary: true,
+          temporary: !entry?.entryUrl,
         };
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
-        return { publicUrl: null, updatedAt: null, temporary: true };
+        const entry = entryStatus();
+        return {
+          publicUrl: entry?.entryUrl || null,
+          tunnelUrl: null,
+          entry,
+          updatedAt: null,
+          temporary: !entry?.entryUrl,
+        };
       }
     },
   };

@@ -291,8 +291,16 @@ export type SyncResponse = {
   officialReports?: OfficialReportScheduleStatus | null;
   hosting?: {
     publicUrl: string | null;
+    tunnelUrl?: string | null;
+    entry?: {
+      entryUrl: string | null;
+      publishedAt: string | null;
+      lastError: string | null;
+      running: boolean;
+      attempts: number;
+    } | null;
     updatedAt: string | null;
-    temporary: true;
+    temporary: boolean;
   } | null;
   settings: Settings;
   runtime: Runtime;

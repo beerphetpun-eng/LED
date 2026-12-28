@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://raw.githubusercontent.com; frame-src https://*.trycloudflare.com; object-src 'none'; base-uri 'none'"
+    />
+    <title>Land Radar</title>
+    <link rel="stylesheet" href="./portal.css" />
+    <script type="module" src="./portal.mjs"></script>
+  </head>
+  <body>
+    <main id="waiting" aria-live="polite">
+      <h1>Land Radar</h1>
+      <p id="status">กำลังเชื่อมต่อกับเครื่องเซิร์ฟเวอร์…</p>
+      <p>
+        ใช้ลิงก์หน้านี้ได้เหมือนเดิมหลังเปิดเครื่องใหม่
+        ระบบจะเลือกปลายทางล่าสุดให้อัตโนมัติ
+      </p>
+      <p class="muted">
+        หากยังเข้าไม่ได้
+        เครื่องเซิร์ฟเวอร์อาจกำลังเริ่มทำงานหรือยังไม่เชื่อมต่ออินเทอร์เน็ต
+        หน้านี้จะลองใหม่เอง
+      </p>
+      <button id="retry" type="button">ลองเชื่อมต่ออีกครั้ง</button>
+      <a id="direct" hidden target="_blank" rel="noreferrer">เปิดแอปโดยตรง</a>
+    </main>
+    <iframe
+      id="app"
+      title="Land Radar คลังทรัพย์"
+      allow="clipboard-write; fullscreen"
+      allowfullscreen
+      referrerpolicy="no-referrer"
+    ></iframe>
+  </body>
+</html>
