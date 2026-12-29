@@ -26,6 +26,9 @@ import { facebookDay } from "./facebook-view";
 import { mapParcels, money, time, today, auctionDay } from "./catalog-api";
 import { approximateLocation } from "./approximate-location";
 
+const wholeBaht = (value: number | null) =>
+  money(value === null ? null : Math.ceil(value));
+
 function EvidenceStatus({ property }: { property: Property }) {
   const images = property.evidenceImages;
   if (!images?.photos)
@@ -209,7 +212,7 @@ export function PropertyDetails({
             </p>
           </div>
           <div className="full-price">
-            ฿ {money(p.pricing.total)}
+            ฿ {wholeBaht(p.pricing.total)}
             <small>
               {p.pricing.carriesMortgage
                 ? "ราคารวมเต็ม · รวมจำนองติดไป"
@@ -223,11 +226,11 @@ export function PropertyDetails({
               <div className="mortgage-breakdown">
                 <div>
                   <span>ราคาประเมิน</span>
-                  <strong>฿ {money(p.pricing.appraisal)}</strong>
+                  <strong>฿ {wholeBaht(p.pricing.appraisal)}</strong>
                 </div>
                 <div>
                   <span>หนี้จำนองติดไป (ไม่ลด)</span>
-                  <strong>+ ฿ {money(p.pricing.mortgageDebt)}</strong>
+                  <strong>+ ฿ {wholeBaht(p.pricing.mortgageDebt)}</strong>
                 </div>
                 <details>
                   <summary>เงื่อนไขจำนองจากประกาศ</summary>
@@ -246,10 +249,11 @@ export function PropertyDetails({
                 .map(({ discount, appraisal, total }) => (
                   <div key={discount}>
                     <small>ลด {discount}%</small>
-                    <strong>฿ {money(total)}</strong>
+                    <strong>฿ {wholeBaht(total)}</strong>
                     {p.pricing.carriesMortgage && (
                       <small>
-                        {money(appraisal)} + {money(p.pricing.mortgageDebt)}
+                        {wholeBaht(appraisal)} +{" "}
+                        {wholeBaht(p.pricing.mortgageDebt)}
                       </small>
                     )}
                   </div>
