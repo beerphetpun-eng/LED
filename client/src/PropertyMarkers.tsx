@@ -133,6 +133,7 @@ function placePins(
   pins: PropertyPin[],
   zoom: number,
   labels: Map<string, Label>,
+  previous?: { positions: Map<string, L.LatLng>; labels: Map<string, Label> },
 ) {
   const occupied: L.Bounds[] = [];
   const positions = new Map<string, L.LatLng>();
@@ -145,7 +146,24 @@ function placePins(
   const sorted = [...pins].sort(
     (a, b) => Number(!!a.area) - Number(!!b.area) || a.key.localeCompare(b.key),
   );
+  // Keep unaffected pins in their existing slots when just one label changes.
   for (const pin of sorted) {
+    const position = previous?.positions.get(pin.key);
+    const old = previous?.labels.get(pin.key),
+      label = labels.get(pin.key)!;
+    if (!position || old?.width !== label.width || old.height !== label.height)
+      continue;
+    const point = map.project(position, zoom);
+    occupied.push(
+      L.bounds(
+        [point.x - label.width / 2 - gap / 2, point.y - label.height - gap / 2],
+        [point.x + label.width / 2 + gap / 2, point.y + gap / 2],
+      ),
+    );
+    positions.set(pin.key, position);
+  }
+  for (const pin of sorted) {
+    if (positions.has(pin.key)) continue;
     const labelWidth = labels.get(pin.key)!.width;
     const base = L.latLng(pin.v.latitude, pin.v.longitude);
     const origin = map.project(base, zoom);
@@ -211,66 +229,37 @@ export function PropertyMarkers({
 }) {
   const [zoom, setZoom] = useState<number>();
   const map = useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const positions = useMemo(
-    () => placePins(map, pins, zoom ?? map.getZoom(), layout.labels),
-    [map, pins, zoom, layout.labels],
+  const previous = useRef<
+    | {
+        key: string;
+        positions: Map<string, L.LatLng>;
+        labels: Map<string, Label>;
+      }
+    | undefined
+  >(undefined);
+  const geometry = JSON.stringify(
+    pins.map(({ key, v, area }) => [key, v.latitude, v.longitude, area]),
   );
+  const positions = useMemo(() => {
+    const level = zoom ?? map.getZoom(),
+      size = map.getSize();
+    const key = `${geometry}:${level}:${size.x}:${size.y}`;
+    const saved = previous.current?.key === key ? previous.current : undefined;
+    const positions = placePins(map, pins, level, layout.labels, saved);
+    previous.current = { key, positions, labels: layout.labels };
+    return positions;
+  }, [map, pins, zoom, layout.labels]);
   return pins
     .map((pin) => {
-      const { p, key, area } = pin;
-      const highlighted = highlightedPin === key;
-      const content = layout.labels.get(key)!;
-      const labelWidth = content.width;
-      const label = document.createElement("span");
-      const height = content.height;
-      label.textContent = content.base;
-      if (content.unitPrice !== null || content.stars !== null) {
-        const extra = document.createElement("small");
-        extra.className = "pin-extra";
-        if (content.unitPrice !== null) {
-          const price = document.createElement("span");
-          price.className = "pin-unit-price";
-          price.textContent = content.unitPrice;
-          price.title = content.unitTitle;
-          extra.append(document.createTextNode(" | "), price);
-        }
-        if (content.stars !== null) {
-          const stars = document.createElement("span");
-          stars.className = "pin-stars";
-          stars.textContent = content.stars;
-          stars.title = `คะแนน ${p.user.stars} จาก 5 ดาว`;
-          extra.append(document.createTextNode(" | "), stars);
-        }
-        label.append(extra);
-      }
-      if (content.tag !== null) {
-        const tag = document.createElement("span");
-        tag.className = "pin-tag";
-        tag.textContent = content.tag;
-        tag.title = `แท็ก: ${content.tag}`;
-        label.append(tag);
-      }
-      if (area) {
-        const caption = document.createElement("small");
-        caption.textContent = "พิกัดโดยประมาณ";
-        label.append(caption);
-      }
-      const position = positions.get(key)!;
+      const { key } = pin;
       return (
-        <Marker
+        <PropertyMarker
           key={key}
-          position={position}
-          zIndexOffset={highlighted ? 1000 : area ? -1 : 0}
-          title={area ? `พิกัดโดยประมาณ · ${area}` : undefined}
-          autoPanOnFocus={false}
-          bubblingMouseEvents={false}
-          icon={L.divIcon({
-            className: `price-marker${area ? " approximate" : ""}${highlighted ? " highlighted" : ""}`,
-            html: label,
-            iconSize: [labelWidth, height],
-            iconAnchor: [labelWidth / 2, height],
-          })}
-          eventHandlers={{ click: () => onSelect(pin) }}
+          pin={pin}
+          highlighted={highlightedPin === key}
+          content={layout.labels.get(key)!}
+          position={positions.get(key)!}
+          onSelect={onSelect}
         />
       );
     })
@@ -294,4 +283,88 @@ export function PropertyMarkers({
         ];
       }),
     );
+}
+
+function PropertyMarker({
+  pin,
+  highlighted,
+  content,
+  position,
+  onSelect,
+}: {
+  pin: PropertyPin;
+  highlighted: boolean;
+  content: Label;
+  position: L.LatLng;
+  onSelect: (pin: PropertyPin) => void;
+}) {
+  const { p, area } = pin;
+  const location = useMemo(
+    () => L.latLng(position.lat, position.lng),
+    [position.lat, position.lng],
+  );
+  const { base, unitPrice, unitTitle, stars, width, height, tag } = content;
+  const icon = useMemo(() => {
+    const label = document.createElement("span");
+    label.textContent = base;
+    if (unitPrice !== null || stars !== null) {
+      const extra = document.createElement("small");
+      extra.className = "pin-extra";
+      if (unitPrice !== null) {
+        const price = document.createElement("span");
+        price.className = "pin-unit-price";
+        price.textContent = unitPrice;
+        price.title = unitTitle;
+        extra.append(document.createTextNode(" | "), price);
+      }
+      if (stars !== null) {
+        const starLabel = document.createElement("span");
+        starLabel.className = "pin-stars";
+        starLabel.textContent = stars;
+        starLabel.title = `คะแนน ${p.user.stars} จาก 5 ดาว`;
+        extra.append(document.createTextNode(" | "), starLabel);
+      }
+      label.append(extra);
+    }
+    if (tag !== null) {
+      const badge = document.createElement("span");
+      badge.className = "pin-tag";
+      badge.textContent = tag;
+      badge.title = `แท็ก: ${tag}`;
+      label.append(badge);
+    }
+    if (area) {
+      const caption = document.createElement("small");
+      caption.textContent = "พิกัดโดยประมาณ";
+      label.append(caption);
+    }
+    return L.divIcon({
+      className: `price-marker${area ? " approximate" : ""}${highlighted ? " highlighted" : ""}`,
+      html: label,
+      iconSize: [width, height],
+      iconAnchor: [width / 2, height],
+    });
+  }, [
+    base,
+    unitPrice,
+    unitTitle,
+    stars,
+    width,
+    height,
+    tag,
+    area,
+    highlighted,
+    p.user.stars,
+  ]);
+  return (
+    <Marker
+      position={location}
+      zIndexOffset={highlighted ? 1000 : area ? -1 : 0}
+      title={area ? `พิกัดโดยประมาณ · ${area}` : undefined}
+      autoPanOnFocus={false}
+      bubblingMouseEvents={false}
+      icon={icon}
+      eventHandlers={{ click: () => onSelect(pin) }}
+    />
+  );
 }
