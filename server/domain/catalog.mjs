@@ -3,6 +3,7 @@ import { clean } from "./parsing.mjs";
 import { propertyPricing } from "./pricing.mjs";
 import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
 import { tagFilters, matchesTag } from "../../shared/tag-filter.mjs";
+import { choiceFilters, matchesChoices } from "../../shared/choice-filter.mjs";
 import {
   auctionISO,
   bangkokDay,
@@ -185,14 +186,12 @@ export function filterProperties(items, f = {}) {
   const min = numeric("minPrice"),
     max = numeric("maxPrice"),
     areaMin = numeric("minRai"),
-    areaMax = numeric("maxRai"),
-    stars = numeric("stars");
+    areaMax = numeric("maxRai");
   const unitBounds = unitPriceBounds(f);
   const tags = tagFilters(f);
+  const choices = choiceFilters(f);
   const dateBounds = nextAuctionBounds(f),
     today = bangkokDay();
-  if (stars !== null && (!Number.isInteger(stars) || stars > 5))
-    throw Error("ดาวต้องเป็น 0–5");
   if (
     (min !== null && max !== null && min > max) ||
     (areaMin !== null && areaMax !== null && areaMin > areaMax)
@@ -221,7 +220,7 @@ export function filterProperties(items, f = {}) {
           .includes(f.q.toLowerCase())) &&
       (!f.province || p.province === f.province) &&
       (!f.district || p.district === f.district) &&
-      (!f.type || p.propertyType === f.type) &&
+      matchesChoices(p, choices) &&
       (min === null || (price !== null && price >= min)) &&
       (max === null || (price !== null && price <= max)) &&
       matchesUnitPrice({ ...p, pricing }, unitBounds) &&
@@ -231,11 +230,7 @@ export function filterProperties(items, f = {}) {
         (p.areaSqWa !== null && p.areaSqWa >= areaMin * 400)) &&
       (areaMax === null ||
         (p.areaSqWa !== null && p.areaSqWa <= areaMax * 400)) &&
-      (stars === null || u.stars === stars) &&
-      (f.bookmarked !== "true" || u.bookmarked) &&
-      (!f.auctionStatus ||
-        u.auctionStatus ===
-          (f.auctionStatus === "unset" ? "" : f.auctionStatus))
+      (f.bookmarked !== "true" || u.bookmarked)
     );
   });
 }

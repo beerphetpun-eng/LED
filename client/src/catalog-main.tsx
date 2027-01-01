@@ -41,6 +41,12 @@ import { matchesUnitPrice, unitPriceBounds } from "../../shared/unit-price.mjs";
 import { tagFilters, matchesTag } from "../../shared/tag-filter.mjs";
 import { TagManager } from "./TagManager";
 import { TagFilter } from "./TagFilter";
+import { ChoiceFilter } from "./ChoiceFilter";
+import {
+  choiceFilters,
+  matchesChoices,
+  initialViewFilters,
+} from "../../shared/choice-filter.mjs";
 import {
   bangkokDay,
   matchesNextAuction,
@@ -104,7 +110,7 @@ function ViewMap({
   useEffect(() => {
     if (!visible) return;
     map.invalidateSize();
-    const view = `${full}:${key}:${labelWidth}:${labelHeight}`;
+    const view = `${full}:${key}`;
     if (fittedView.current === view || selected) return;
     fittedView.current = view;
     if (coordinates.length)
@@ -162,18 +168,13 @@ function App() {
     [highlightedPin, setHighlightedPin] = useState<string | null>(null),
     [filters, setFilters] = useState<Filters>(() => {
       try {
-        const saved = JSON.parse(
-          localStorage.getItem("land-radar-view-filters") || "{}",
+        return initialViewFilters(
+          localStorage.getItem("land-radar-view-filters"),
+          localStorage.getItem("land-radar-initial-unit-price-applied") ===
+            "true",
         );
-        if (!saved || typeof saved !== "object" || Array.isArray(saved))
-          return {};
-        return Object.fromEntries(
-          Object.entries(saved).filter(
-            ([, value]) => typeof value === "string",
-          ),
-        ) as Filters;
       } catch {
-        return {};
+        return initialViewFilters(null);
       }
     }),
     [loading, setLoading] = useState(true);
@@ -210,6 +211,7 @@ function App() {
     const unitBounds = unitPriceBounds(filtersRef.current);
     const dateBounds = nextAuctionBounds(filtersRef.current);
     const tagSelection = tagFilters(filtersRef.current);
+    const choices = choiceFilters(filtersRef.current);
     const q = new URLSearchParams(
       Object.entries(filtersRef.current).filter(([, v]) => v !== ""),
     );
@@ -222,7 +224,8 @@ function App() {
           (property) =>
             matchesUnitPrice(property, unitBounds) &&
             matchesNextAuction(property, dateBounds, reference) &&
-            matchesTag(property, tagSelection),
+            matchesTag(property, tagSelection) &&
+            matchesChoices(property, choices),
         ),
       });
       setLoading(false);
@@ -292,18 +295,17 @@ function App() {
       { tagId },
     );
     tagWriteVersion.current++;
+    requestNumber.current++;
     setSelected((current) =>
       current?.id === id ? { ...current, tag: result.tag } : current,
     );
     setLibrary((current) => ({
       ...current,
-      items: current.items.map((p) =>
-        p.id === id ? { ...p, tag: result.tag } : p,
-      ),
+      items: current.items
+        .map((p) => (p.id === id ? { ...p, tag: result.tag } : p))
+        .filter((p) => matchesTag(p, tagFilters(filtersRef.current))),
     }));
-    void Promise.all([loadLibrary(), loadTags()]).catch((e) =>
-      setError(e.message),
-    );
+    void loadTags().catch((e) => setError(e.message));
   }
   async function loadSync() {
     const s = await api<SyncResponse>("/sync");
@@ -402,6 +404,7 @@ function App() {
   useEffect(() => {
     try {
       localStorage.setItem("land-radar-view-filters", JSON.stringify(filters));
+      localStorage.setItem("land-radar-initial-unit-price-applied", "true");
     } catch {
       // Filtering still works when storage is disabled or full.
     }
@@ -572,6 +575,30 @@ function App() {
       </select>
     </label>
   );
+  const choices = choiceFilters(filters);
+  function choiceField(
+    title: string,
+    name: "types" | "statuses" | "stars",
+    options: { value: string; label: string }[],
+  ) {
+    const suffix = name[0].toUpperCase() + name.slice(1);
+    return (
+      <ChoiceFilter
+        title={title}
+        itemName={title}
+        storageKey={`land-radar-${name}-filter-expanded`}
+        options={options}
+        selection={choices[name]}
+        onChange={(include, exclude) =>
+          setFilters((current) => ({
+            ...current,
+            ["include" + suffix]: JSON.stringify(include),
+            ["exclude" + suffix]: JSON.stringify(exclude),
+          }))
+        }
+      />
+    );
+  }
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -893,7 +920,17 @@ function App() {
             </label>
             {field("จังหวัด", "province", library.facets.provinces)}
             {field("อำเภอ", "district", library.facets.districts)}
-            {field("ประเภททรัพย์", "type", library.facets.types)}
+            {choiceField(
+              "ประเภททรัพย์",
+              "types",
+              [
+                ...new Set([
+                  ...library.facets.types,
+                  ...choices.types.include,
+                  ...choices.types.exclude,
+                ]),
+              ].map((value) => ({ value, label: value })),
+            )}
             {tagsReady && tags.length > 0 && (
               <TagFilter
                 tags={tags}
@@ -985,7 +1022,7 @@ function App() {
                 />
               </label>
             </div>
-            {field(
+            {choiceField(
               "คะแนนดาว",
               "stars",
               [0, 1, 2, 3, 4, 5].map((n) => ({
@@ -1018,7 +1055,7 @@ function App() {
                 </label>
               </div>
             </fieldset>
-            {field("สถานะที่ผู้ใช้กรอก", "auctionStatus", [
+            {choiceField("สถานะที่ผู้ใช้กรอก", "statuses", [
               { value: "auctioning", label: "ยังอยู่ในสถานะประมูล" },
               { value: "ended", label: "จบการประมูลแล้ว" },
               { value: "unset", label: "ยังไม่ระบุ" },
